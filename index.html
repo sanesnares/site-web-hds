@@ -6571,6 +6571,10 @@ on</button>
   const JET_THRUST = 1680;     // poussée verticale (plus fort)
   const JET_VY_CAP = -340;     // vitesse montée max au jetpack
   const ACCEL = 1120;
+  /** Scooter : vitesse ×1,32 ; moteur en feu à 100 m, explose à 200 m */
+  const SCOOTER_SPEED = 1.32;
+  const SCOOTER_BURN_PX = 100 * 18;
+  const SCOOTER_BOOM_PX = 200 * 18;
   const FRICTION = 16;
   const FRICTION_ICE = 0.85; // glisse neige très marquée
   const AIR_FRICTION = 2.4;
@@ -11255,6 +11259,125 @@ on</button>
     p.glow = false;
   }
 
+  /** Flammèches du moteur qui crame */
+  function scooterFire(x, y, heat) {
+    const p = getFreeParticle();
+    p.x = x + (Math.random() - 0.5) * 10;
+    p.y = y + (Math.random() - 0.5) * 6;
+    p.vx = (Math.random() - 0.5) * 30;
+    p.vy = -40 - Math.random() * 50 - heat * 40;
+    p.life = 0.18 + Math.random() * 0.18;
+    p.max = p.life;
+    p.size = 2 + (Math.random() * (2 + heat * 3) | 0);
+    const r = Math.random();
+    p.color = r < 0.35 ? "#ffe066" : r < 0.75 ? "#ff8a2a" : "#ff3b1f";
+    p.gravity = -60;
+    p.glow = true;
+  }
+
+  /** Fumée noire épaisse */
+  function scooterBlackSmoke(x, y, heat) {
+    const p = getFreeParticle();
+    p.x = x + (Math.random() - 0.5) * 8;
+    p.y = y;
+    p.vx = (Math.random() - 0.5) * 24;
+    p.vy = -30 - Math.random() * 30;
+    p.life = 0.5 + Math.random() * 0.4 + heat * 0.3;
+    p.max = p.life;
+    p.size = 3 + (Math.random() * (3 + heat * 3) | 0);
+    p.color = Math.random() < 0.5 ? "rgba(28,28,32,0.7)" : "rgba(55,52,56,0.6)";
+    p.gravity = -25;
+    p.glow = false;
+  }
+
+  /** Le scooter explose : petite explosion, aucun dégât, épave au sol */
+  function explodeScooter() {
+    if (!player.onScooter) return;
+    player.onScooter = false;
+    const cx = player.x + player.w * 0.5;
+    const fy = player.y + player.h;
+    scooterWrecks.push({
+      x: cx, y: Math.min(fy, GROUND_Y), face: player.vx >= 0 ? 1 : -1, born: time,
+    });
+    // Le joueur est éjecté vers le haut, sans perdre de vie
+    player.vy = Math.min(player.vy, -330);
+    player.onGround = false;
+    player.invuln = Math.max(player.invuln || 0, 0.8);
+    spawnNoBlinkT = Math.max(spawnNoBlinkT, 0.8);
+    AudioFX.power();
+    addTrauma(0.45);
+    flashScreen("rgba(255,140,60,0.45)");
+    addShockwave(cx, fy - 14, "#ff8a2a");
+    burst(cx, fy - 14, { n: 26, ring: true, speed: 190, life: 0.5, gravity: 120, color: "#ff8a2a", size: 3, glow: true });
+    burst(cx, fy - 14, { n: 14, speed: 120, life: 0.35, gravity: 60, color: "#ffe066", size: 2, glow: true });
+    for (let i = 0; i < 12; i++) scooterBlackSmoke(cx + (Math.random() - 0.5) * 30, fy - 10, 1);
+    floatText(cx, player.y - 16, "BOUM ! SCOOTER HS", { color: "#ff6b3a", size: 15, life: 1.1 });
+  }
+
+  /** Carcasse : le scooter noirci une fois pour toutes (ctx.filter n’existe pas sur Safari) */
+  let scooterWreckCanvas = null;
+  function getScooterWreckImg() {
+    if (scooterWreckCanvas) return scooterWreckCanvas;
+    if (!(scooterImg.complete && scooterImg.naturalWidth > 0)) return null;
+    const c = document.createElement("canvas");
+    c.width = scooterImg.naturalWidth;
+    c.height = scooterImg.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(scooterImg, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "rgba(10,9,9,0.86)";
+    g.fillRect(0, 0, c.width, c.height);
+    // Quelques braises sur la carcasse
+    g.fillStyle = "rgba(255,110,40,0.55)";
+    for (let i = 0; i < 7; i++) {
+      g.fillRect(c.width * (0.3 + 0.08 * i), c.height * (0.45 + 0.05 * (i % 3)), c.width * 0.03, c.height * 0.025);
+    }
+    scooterWreckCanvas = c;
+    return c;
+  }
+
+  /** Épaves : carcasse noircie, suie au sol, filet de fumée qui s’éteint */
+  function drawScooterWrecks() {
+    for (let i = 0; i < scooterWrecks.length; i++) {
+      const w = scooterWrecks[i];
+      w.t = time - w.born;
+      const x = sx(w.x);
+      if (x < -140 || x > W + 140) continue;
+      const y = sy(w.y);
+      const z = renderZoom;
+      ctx.save();
+      // Traînée de suie
+      ctx.save();
+      ctx.translate(x, y + 1);
+      ctx.scale(1, 0.16);
+      const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 70 * z);
+      g.addColorStop(0, "rgba(4,4,5,0.95)");
+      g.addColorStop(0.5, "rgba(8,8,10,0.7)");
+      g.addColorStop(1, "rgba(10,10,12,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 70 * z, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Carcasse couchée et noircie
+      const img = getScooterWreckImg();
+      if (img) {
+        const ww = 70 * z, hh = 50 * z;
+        ctx.translate(x, y + 2 * z);
+        ctx.rotate(w.face * 0.16);
+        if (w.face > 0) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(img, -ww * 0.5, -hh + 2, ww, hh);
+        ctx.imageSmoothingEnabled = false;
+      }
+      ctx.restore();
+      if (w.t < 9 && Math.random() < 0.18 * (1 - w.t / 9)) {
+        scooterBlackSmoke(w.x + (Math.random() - 0.5) * 20, w.y - 18, 0.3);
+      }
+      if (w.t < 2.5 && Math.random() < 0.3) scooterFire(w.x, w.y - 14, 0.2);
+    }
+  }
+
   /** Fumée d’échappement scooter (derrière, sens opposé à la course) */
   function scooterSmoke(x, y, face) {
     const p = getFreeParticle();
@@ -11591,6 +11714,8 @@ on</button>
   let dangerOn = false;
   let maxReachX = 0;
   let rockets = [];
+  /** Épaves de scooter (décor : carcasse noircie + traînée de suie) */
+  const scooterWrecks = [];
   let rocketTimer = 0;
   let rocketWarnShown = false;
   let fallingSpikes = [];
@@ -11767,13 +11892,14 @@ on</button>
   let obstacles = [];
   let collectibles = [];
   let neonLights = [];
-  /** Trappe « chems » (~461–472 m) : sol / trappe étroite / sol */
+  /** Trappe « chems » (~500 m, après Le L) : sol / trappe étroite / sol */
   let trapDoor = null;
   /**
    * Cinématique mur de CRS : lock joueur → L au carré tue le boss → unlock.
    * null | { phase, t, boss, hitN }
    */
   let cine = null;
+  let bossCleared = false; // mur abattu : course libre jusqu’à l’arrivée
 
   /**
    * Intro cinématique (état `intro_cinematic`) avant PLAY :
@@ -12005,8 +12131,8 @@ on</button>
     return null;
   }
 
-  // L au carré vers ~500 m
-  const LE_L_MEET_X = 500 * PX_PER_METER;
+  // L au carré vers ~461 m (avant la trappe du parking)
+  const LE_L_MEET_X = 461 * PX_PER_METER;
   const COMPANION_VOICE_PX = COMPANION_VOICE_METERS * PX_PER_METER;
   const COMPANION_YS_PX = COMPANION_YS_METERS * PX_PER_METER;
 
@@ -12122,6 +12248,7 @@ on</button>
     trapDoor = null;
     metro = null;
     cine = null;
+    bossCleared = false;
     introCine = null;
     spawnNoBlinkT = 0;
     camCount = 0;
@@ -12169,14 +12296,17 @@ on</button>
       onScooter: false,
       scooterWheel: 0,
       scooterSmokeT: 0,
+      scooterDist: 0,
+      scooterBurnSaid: false,
     });
+    scooterWrecks.length = 0;
 
     /*
       Rythme large → arrivée à FINISH_METERS (920 m)
-      - trappe chems ~461–472 m (étroite), sol / trappe / sol
+      - Le L ~461 m, puis trappe chems ~500 m (étroite), sol / trappe / sol
     */
     const M = PX_PER_METER;
-    const TRAP_X = 461 * M;
+    const TRAP_X = 500 * M;
     const TRAP_W = Math.round(CHAR_W * 1.15); // ~1 perso — assez pour tomber, plus un gouffre
     const FINISH_AT = FINISH_METERS * M;
     const groundSegs = [
@@ -12189,7 +12319,7 @@ on</button>
       [4970 + 145, 30 * M],
       [5655 + 150, 28 * M],
       [6309 + 155, TRAP_X - (6309 + 155)],
-      // Sol sous Le L (~500 m) si la boucle post-trappe ne le couvre pas assez tôt
+      // Sol sous Le L (~461 m), avant la trappe
       [LE_L_MEET_X - 220, 48 * M],
     ];
     // Après la trappe → sol collé (pas de trou juste après)
@@ -12207,6 +12337,9 @@ on</button>
     if (cx < FINISH_AT + 200) {
       groundSegs.push([Math.min(cx, FINISH_AT - 180), FINISH_AT + 220 - Math.min(cx, FINISH_AT - 180)]);
     }
+    // Dernière ligne droite (880 m → arrivée) : sol continu sous le mur de CRS,
+    // pour que le combat de L et la sortie de cinématique ne tombent jamais sur un trou
+    groundSegs.push([FINISH_AT - 40 * M, 40 * M + 220]);
 
     for (const [x, w] of groundSegs) {
       if (w < 40) continue;
@@ -12357,10 +12490,10 @@ on</button>
       [5655 + 48, 96, 116],
       [6309 + 45, 94, 118],
       [TRAP_X - 200, 110, 120],
-      // Après Le L — routes hautes, hors trajectoire de saut sol
-      [LE_L_MEET_X + 200, 108, 110],
-      [LE_L_MEET_X + 520, 100, 108],
-      [LE_L_MEET_X + 860, 96, 112],
+      // Après la trappe — routes hautes, hors trajectoire de saut sol
+      [TRAP_X + 260, 108, 110],
+      [TRAP_X + 580, 100, 108],
+      [TRAP_X + 920, 96, 112],
     ];
     // 1 plateforme haute sur 2 trous (centre du gap) — jamais basse
     for (let i = 0; i < gapMids.length; i++) {
@@ -12780,60 +12913,70 @@ on</button>
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   }
 
-  /** Hitbox visuelle / stomp — déjà plus étroite que le sprite */
+  /**
+   * Repère du dessin du policier (cf. drawCop) : centre, pieds et échelle.
+   * Le dessin occupe x 19..41, y 8..100 dans un repère de 60 × 100.
+   */
+  function copVis(o) {
+    const s = o.kind === "boss"
+      ? Math.min(o.w * 1.35 / 60, o.h * 1.12 / 100)
+      : Math.min(o.w * 1.7 / 60, o.h * 1.36 / 100);
+    return { s, cx: o.x + o.w * 0.5, feet: o.y + o.h + 2 };
+  }
+
+  /** Silhouette dessinée (tête comprise) */
   function copHitbox(o) {
     if (o.kind === "boss") {
       return { x: o.x + 18, y: o.y + 14, w: o.w - 36, h: o.h - 28 };
     }
-    if (o.kind === "angry") {
-      return {
-        x: o.x + Math.floor(o.w * 0.28),
-        y: o.y + Math.floor(o.h * 0.18),
-        w: Math.max(8, Math.floor(o.w * 0.40)),
-        h: Math.max(10, Math.floor(o.h * 0.62)),
-      };
-    }
-    return {
-      x: o.x + Math.floor(o.w * 0.36),
-      y: o.y + Math.floor(o.h * 0.26),
-      w: Math.max(6, Math.floor(o.w * 0.28)),
-      h: Math.max(8, Math.floor(o.h * 0.50)),
-    };
+    const v = copVis(o);
+    return { x: v.cx - 11 * v.s, y: v.feet - 92 * v.s, w: 22 * v.s, h: 92 * v.s };
   }
 
-  /** Bande tête (haut de hitbox) — zone de stomp */
+  /** Bande tête : du haut du casque aux épaules — zone de stomp */
   function copHeadBand(o) {
     const hb = copHitbox(o);
-    const band = Math.max(14, Math.floor(hb.h * 0.34));
-    return { x: hb.x, y: hb.y, w: hb.w, h: band, full: hb };
+    if (o.kind === "boss") {
+      const band = Math.max(14, Math.floor(hb.h * 0.34));
+      return { x: hb.x, y: hb.y, w: hb.w, h: band, full: hb };
+    }
+    const v = copVis(o);
+    return { x: v.cx - 12 * v.s, y: hb.y, w: 24 * v.s, h: 30 * v.s, full: hb };
   }
 
   /**
-   * Hitbox corps (sans la tête) — contact blessant.
-   * Encore plus serrée : les frôlements ne comptent pas.
+   * Zone qui tue : le corps dessiné, du menton aux bottes,
+   * un peu plus étroit que le trait pour que frôler le contour ne compte pas.
    */
   function copBodyHitbox(o) {
-    const head = copHeadBand(o);
-    const hb = head.full;
-    const insetX = Math.max(2, Math.floor(hb.w * 0.18));
-    return {
-      x: hb.x + insetX,
-      y: hb.y + head.h,
-      w: Math.max(4, hb.w - insetX * 2),
-      h: Math.max(6, hb.h - head.h),
-    };
+    if (o.kind === "boss") {
+      const head = copHeadBand(o);
+      const hb = head.full;
+      const insetX = Math.max(2, Math.floor(hb.w * 0.18));
+      return { x: hb.x + insetX, y: hb.y + head.h, w: Math.max(4, hb.w - insetX * 2), h: Math.max(6, hb.h - head.h) };
+    }
+    const v = copVis(o);
+    return { x: v.cx - 10 * v.s, y: v.feet - 70 * v.s, w: 20 * v.s, h: 66 * v.s };
+  }
+
+  /** Corps du héros tel qu’il est dessiné (la boîte 64 × 96 est bien plus large que lui) */
+  function playerBodyBox() {
+    // Penché vers l’avant en course : plus de corps côté visage que dans le dos
+    const cx = player.x + player.w * 0.5;
+    const f = player.facing >= 0 ? 1 : -1;
+    const front = cx + f * 19, back = cx - f * 11;
+    return { x: Math.min(front, back), y: player.y + 10, w: 30, h: player.h - 12 };
   }
 
   /** Vrai contact (pas un graze) : overlap relatif à la hitbox CRS (étroite). */
   function overlapsCopHurt(box) {
-    const ox = Math.min(player.x + player.w, box.x + box.w) - Math.max(player.x, box.x);
-    const oy = Math.min(player.y + player.h, box.y + box.h) - Math.max(player.y, box.y);
+    // Corps contre corps : vrai contact visible, pas un frôlement de contour
+    const pb = playerBodyBox();
+    const ox = Math.min(pb.x + pb.w, box.x + box.w) - Math.max(pb.x, box.x);
+    const oy = Math.min(pb.y + pb.h, box.y + box.h) - Math.max(pb.y, box.y);
     if (ox <= 0 || oy <= 0) return false;
-    // Bug fix : exiger 38 % de la largeur JOUEUR (~24 px) était impossible
-    // face à un corps CRS de ~5–12 px → plus aucun coup enregistré.
-    // On mesure par rapport à la hitbox ennemi : frôler ≠ hit, traverser le corps = hit.
-    const needX = Math.max(3, (box.w || 1) * 0.45);
-    const needY = Math.max(6, (box.h || 1) * 0.22);
+    const needX = Math.min(5, Math.max(3, (box.w || 1) * 0.3));
+    const needY = Math.min(10, Math.max(5, (box.h || 1) * 0.15));
     return ox >= needX && oy >= needY;
   }
 
@@ -12880,29 +13023,45 @@ on</button>
 
   function startBossCinematic(boss) {
     if (!boss || cine) return;
-    cine = { phase: "lock", t: 0, boss, hitN: 0, nextHitAt: 0 };
+    cine = { phase: "lock", t: 0, boss, ev: 0, hitN: 0, pendingHit: -1, targetX: 0 };
     companion.cineAttack = true;
     companion.atkVy = 0;
+    companion.atkPose = 0;
     companion.active = true;
     companion.featPhase = "name";
     companion.featText = COMPANION_NAME;
-    // Ancre le joueur juste devant le mur
-    const stopX = Math.min(player.x, boss.x - player.w - 36);
-    player.x = Math.max(player.x - 8, stopX);
-    player.vx = 0;
-    player.vy = 0;
+    // Le joueur garde sa position (pas de téléport) : il freine et se pose
+    player.vx = Math.min(player.vx, 120);
     player.facing = 1;
-    player.onGround = true;
-    player.y = GROUND_Y - player.h;
     player.invuln = Math.max(player.invuln || 0, 2);
-    // L se téléporte près du joueur s’il était resté loin
-    companion.x = player.x - companion.w - 6;
+    spawnNoBlinkT = 99; // pas de clignotement pendant la scène
+    // L arrive en courant s’il était loin derrière
+    if (companion.x < player.x - 260 || companion.x > player.x + 40) {
+      companion.x = player.x - companion.w - 40;
+    }
     companion.y = GROUND_Y - companion.h;
     companion.facing = 1;
-    companion.moving = false;
+    companion.moving = true;
     boss._alertT = 1.5;
     boss._faceDir = -1;
     boss._cineLock = true;
+    boss._topple = 0;
+    boss._fade = 1;
+    // Plus de danger autour : roquettes retirées, poursuivants à terre
+    rockets.length = 0;
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (!o || o === boss || o._downed) continue;
+      if (o.x < player.x - 1100 || o.x > boss.x) continue;
+      o._downed = true;
+      o._downT = 0;
+      o._spent = false;
+      o._nearMissDone = true;
+      o._knockDir = o.x < player.x ? -1 : 1;
+      o._knockVx = o._knockDir * 60;
+      o._alertT = 0;
+      o.y = GROUND_Y - 28;
+    }
     keys.left = keys.right = keys.jump = keys.action = false;
     keys.jumpPressed = keys.actionPressed = false;
     screenText("L AU CARRÉ", { color: C.accent, size: 40, y: H * 0.30, life: 1.5 });
@@ -12922,19 +13081,54 @@ on</button>
     }
     companion.cineAttack = false;
     companion.atkVy = 0;
+    companion.atkPose = 0;
     companion.y = GROUND_Y - companion.h;
     companion.facing = 1;
+    companion.hist = [];
+    companion.air = false;
     cine = null;
+    bossCleared = true;
+    player.invuln = 0;
     floatText(player.x + player.w * 0.5, player.y - 24, "GO !", {
       color: C.accent, size: 18, life: 1.1,
     });
     AudioFX.collect();
   }
 
+  /** Coup porté par L sur le boss (effets + recul) */
+  function bossCineHit(boss, final) {
+    cine.hitN += 1;
+    const hx = boss.x + boss.w * 0.3;
+    const hy = companion.y + companion.h * 0.35;
+    AudioFX.dodge();
+    addTrauma(final ? 0.6 : 0.26 + cine.hitN * 0.04);
+    flashScreen(final ? "rgba(255, 90, 80, 0.4)" : "rgba(255, 220, 80, 0.22)");
+    addShockwave(hx, hy, final ? "#ff4050" : C.accent);
+    burst(hx, hy, {
+      n: final ? 30 : 16, ring: true, speed: final ? 220 : 160, life: 0.45, gravity: 50,
+      color: final ? "#ff4050" : C.accent, size: 3, glow: true,
+    });
+    floatText(hx, hy - 30, final ? "FINISH" : (cine.hitN === 1 ? "HIT" : "COMBO ×" + cine.hitN), {
+      color: final ? "#ff6b5a" : C.accent, size: final ? 18 : 15, life: 0.7,
+    });
+    boss.x += final ? 4 : 9;
+    boss._alertT = 1.5;
+    hitStopTime = Math.max(hitStopTime, final ? 0.12 : 0.05);
+  }
+
   /**
-   * Cinématique mur de CRS :
-   * lock → L charge → frappes → boss tombe → passage libre
+   * Cinématique mur de CRS — le joueur est intouchable et regarde :
+   * lock → L court au contact → combat scénarisé → le boss bascule → GO.
    */
+  const BOSS_FIGHT = [
+    { at: 0.00, kind: "jump", vy: -560, hitAt: 0.30 }, // coup sauté
+    { at: 0.80, kind: "dodge" },                       // le boss balaie, L recule d’un bond
+    { at: 1.35, kind: "dash" },                        // retour au contact
+    { at: 1.55, kind: "punch" },
+    { at: 1.85, kind: "punch" },
+    { at: 2.30, kind: "jump", vy: -660, hitAt: 0.34, final: true }, // coup final
+  ];
+
   function updateBossCinematic(dt) {
     if (!cine || cine.phase === "done") return;
     const boss = cine.boss;
@@ -12946,18 +13140,29 @@ on</button>
     boss._alertT = 1.2;
     boss._faceDir = -1;
     boss._cineLock = true;
+    player.invuln = Math.max(player.invuln || 0, 0.5);
+
+    // Physique de L (sauts du combat)
+    const groundY = GROUND_Y - companion.h;
+    if (companion.atkVy || companion.y < groundY) {
+      companion.atkVy += GRAVITY * dt;
+      companion.y += companion.atkVy * dt;
+      if (companion.y >= groundY) { companion.y = groundY; companion.atkVy = 0; }
+    }
+    if (companion.atkPose > 0) companion.atkPose = Math.max(0, companion.atkPose - dt);
+    const contactX = boss.x - companion.w + 10;
 
     if (cine.phase === "lock") {
-      // L se place devant le joueur, face au boss
-      const guardX = player.x + player.w + 10;
-      companion.x += (guardX - companion.x) * Math.min(1, 8 * dt);
-      companion.y += ((GROUND_Y - companion.h) - companion.y) * Math.min(1, 10 * dt);
+      // L dépasse le joueur et se met en garde devant lui
+      const guardX = player.x + player.w + 14;
+      const dx = guardX - companion.x;
+      companion.x += Math.sign(dx) * Math.min(Math.abs(dx), 360 * dt);
       companion.facing = 1;
-      companion.moving = Math.abs(companion.x - guardX) > 4;
-      if (cine.t >= 0.55) {
+      companion.moving = Math.abs(dx) > 3;
+      if (companion.moving) advanceRunPhase(companion, dt * 14);
+      if (cine.t >= 0.7 && !companion.moving) {
         cine.phase = "charge";
         cine.t = 0;
-        companion.moving = true;
         floatText(companion.x + companion.w * 0.5, companion.y - 12, "À MOI", {
           color: "#ffe566", size: 14, life: 0.8,
         });
@@ -12966,91 +13171,85 @@ on</button>
     }
 
     if (cine.phase === "charge") {
-      const target = boss.x - companion.w - 8;
-      companion.x += Math.min(420 * dt, Math.max(-420 * dt, target - companion.x));
+      const dx = contactX - 6 - companion.x;
+      companion.x += Math.sign(dx) * Math.min(Math.abs(dx), 440 * dt);
       companion.facing = 1;
       companion.moving = true;
-      advanceRunPhase(companion, dt * 16);
-      companion.y = GROUND_Y - companion.h;
-      if (companion.x >= target - 4 || cine.t > 1.4) {
-        cine.phase = "strike";
+      advanceRunPhase(companion, dt * 18);
+      if (Math.abs(dx) < 3 || cine.t > 1.6) {
+        cine.phase = "fight";
         cine.t = 0;
-        cine.hitN = 0;
-        cine.nextHitAt = 0.12;
-        companion.atkVy = -380;
+        cine.ev = 0;
+        cine.targetX = contactX - 6;
       }
       return;
     }
 
-    if (cine.phase === "strike") {
-      // Saut / combo de L sur le mur
-      companion.atkVy += GRAVITY * 1.05 * dt;
-      companion.y += companion.atkVy * dt;
-      if (companion.y >= GROUND_Y - companion.h) {
-        companion.y = GROUND_Y - companion.h;
-        companion.atkVy = 0;
-      }
-      companion.facing = 1;
-      companion.moving = true;
-      companion.x += (boss.x - companion.w * 0.35 - companion.x) * Math.min(1, 6 * dt);
-
-      if (cine.t >= cine.nextHitAt && cine.hitN < 3) {
-        cine.hitN += 1;
-        cine.nextHitAt = cine.t + 0.38;
-        companion.atkVy = -320 - cine.hitN * 20;
-        const hx = boss.x + boss.w * 0.35;
-        const hy = boss.y + boss.h * 0.45;
-        AudioFX.dodge();
-        addTrauma(0.28 + cine.hitN * 0.06);
-        flashScreen("rgba(255, 220, 80, 0.25)");
-        addShockwave(hx, hy, C.accent);
-        burst(hx, hy, {
-          n: 18, ring: true, speed: 160, life: 0.4, gravity: 50,
-          color: cine.hitN === 3 ? "#ff4050" : C.accent, size: 3, glow: true,
-        });
-        floatText(hx, boss.y + 20, cine.hitN === 3 ? "FINISH" : "HIT", {
-          color: cine.hitN === 3 ? "#ff6b5a" : C.accent, size: 15, life: 0.7,
-        });
-        boss.x += 10 + cine.hitN * 4;
-        boss._alertT = 1.5;
-        if (cine.hitN >= 3) {
-          cine.phase = "fall";
-          cine.t = 0;
-          boss._downed = true;
-          boss._downT = 0;
-          boss._knockDir = 1;
-          boss._knockVx = 140;
-          boss.y = GROUND_Y - 28;
-          AudioFX.power();
-          addTrauma(0.55);
-          screenText("MUR ABATTU", { color: "#ff6b5a", size: 42, y: H * 0.32, life: 1.4 });
+    if (cine.phase === "fight") {
+      while (cine.ev < BOSS_FIGHT.length && cine.t >= BOSS_FIGHT[cine.ev].at) {
+        const e = BOSS_FIGHT[cine.ev++];
+        if (e.kind === "jump") {
+          companion.atkVy = e.vy;
+          cine.targetX = contactX - 2;
+          cine.pendingHit = e.at + e.hitAt;
+          cine.pendingFinal = !!e.final;
+          if (e.final) floatText(companion.x + companion.w * 0.5, companion.y - 14, "ALLEZ !", {
+            color: "#ffe566", size: 15, life: 0.6,
+          });
+        } else if (e.kind === "dodge") {
+          // Le mur balaie de son bouclier : L esquive en arrière
+          boss.x -= 10;
+          addTrauma(0.18);
+          AudioFX.oi && AudioFX.oi();
+          companion.atkVy = -300;
+          cine.targetX = contactX - 70;
+          burst(boss.x + 6, boss.y + boss.h * 0.55, {
+            n: 10, speed: 120, life: 0.3, gravity: 40, color: "#cfe0ff", size: 2,
+          });
+        } else if (e.kind === "dash") {
+          cine.targetX = contactX - 2;
+        } else if (e.kind === "punch") {
+          companion.atkPose = 0.2;
+          bossCineHit(boss, false);
         }
       }
+      if (cine.pendingHit >= 0 && cine.t >= cine.pendingHit) {
+        cine.pendingHit = -1;
+        companion.atkPose = 0.22;
+        bossCineHit(boss, cine.pendingFinal);
+        if (cine.pendingFinal) {
+          cine.phase = "fall";
+          cine.t = 0;
+          boss._knockDir = 1;
+          AudioFX.power();
+          screenText("MUR ABATTU", { color: "#ff6b5a", size: 42, y: H * 0.32, life: 1.4 });
+          return;
+        }
+      }
+      const dx = cine.targetX - companion.x;
+      companion.x += Math.sign(dx) * Math.min(Math.abs(dx), 520 * dt);
+      companion.facing = 1;
+      companion.moving = Math.abs(dx) > 2 && companion.y >= groundY;
+      if (companion.moving) advanceRunPhase(companion, dt * 18);
       return;
     }
 
     if (cine.phase === "fall") {
-      companion.y = GROUND_Y - companion.h;
-      companion.moving = false;
-      companion.facing = 1;
-      if (boss._knockVx) {
-        boss.x += boss._knockVx * dt;
-        boss._knockVx *= Math.exp(-2.8 * dt);
-      }
-      boss.y = GROUND_Y - 28;
-      boss._downT = (boss._downT || 0) + dt;
-      // Fondu / écrasement
-      const shrink = Math.max(0.35, 1 - cine.t * 0.55);
-      if (boss.baseW == null) { boss.baseW = boss.w; boss.baseH = boss.h; }
-      boss.w = Math.max(40, Math.round((boss.baseW || 170) * shrink));
-      boss.h = Math.max(24, Math.round(28 + (boss.baseH || 380) * 0.08 * (1 - cine.t)));
-      if (cine.t >= 1.15) {
-        burst(boss.x + boss.w * 0.5, GROUND_Y - 20, {
-          n: 28, ring: true, speed: 200, life: 0.55, gravity: 80,
-          color: "#ff4050", size: 4, glow: true,
+      // Le boss bascule en arrière, puis s’efface ; L se retourne vers le joueur
+      const prev = boss._topple || 0;
+      boss._topple = Math.min(1, prev + dt / 0.6);
+      if (prev < 1 && boss._topple >= 1) {
+        addTrauma(0.6);
+        burst(boss.x + boss.w * 0.5 + boss.h * 0.5, GROUND_Y - 10, {
+          n: 34, ring: true, speed: 220, life: 0.6, gravity: 90,
+          color: "#c9b7a0", size: 4,
         });
-        finishBossCinematic();
+        addShockwave(boss.x + boss.w * 0.5 + boss.h * 0.4, GROUND_Y - 8, "#ffffff");
       }
+      if (cine.t > 0.9) boss._fade = Math.max(0, 1 - (cine.t - 0.9) / 0.5);
+      companion.moving = false;
+      companion.facing = cine.t > 0.5 && cine.t < 1.2 ? -1 : 1;
+      if (cine.t >= 1.45) finishBossCinematic();
       return;
     }
   }
@@ -13317,7 +13516,7 @@ on</button>
 
   function maxRunSpeed() {
     let base = hasShoes() ? MAX_RUN_SHOES : MAX_RUN;
-    if (player.onScooter) base *= 1.15; // Scooter 50cc : +15 %
+    if (player.onScooter) base *= SCOOTER_SPEED; // Scooter : bien plus vite, Air Max compris
     return isAdmin() ? base * ADMIN_SPEED_MUL : base;
   }
 
@@ -13387,6 +13586,12 @@ on</button>
         player.x += player.vx * dt;
         player.y += player.vy * dt;
         resolvePlatforms();
+        // Filet : jamais sous le niveau du sol pendant la scène
+        if (player.y > GROUND_Y - player.h) {
+          player.y = GROUND_Y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
         player.invuln = Math.max(player.invuln || 0, 0.4);
       }
       if (!isIntroLocked()) {
@@ -13404,6 +13609,7 @@ on</button>
     const ctrl = player.onGround ? 1 : AIR_CTRL;
     const stomping = player.stompBoostT > 0;
     let accel = hasShoes() ? ACCEL * 1.28 : ACCEL;
+    if (player.onScooter) accel *= 1.45;
     if (stomping) accel *= STOMP_BOOST_ACCEL;
     if (isAdmin()) accel *= ADMIN_SPEED_MUL;
     const top = maxRunSpeed() * (stomping ? STOMP_BOOST_SPEED : (player.dodgeBoostT > 0 ? 1.14 : 1));
@@ -13667,6 +13873,27 @@ on</button>
       dustTimer = 0;
     }
 
+    // Scooter : le moteur chauffe (feu à 100 m) puis explose (200 m), sans dégât
+    if (player.onScooter) {
+      player.scooterDist = (player.scooterDist || 0) + Math.abs(player.vx) * dt;
+      const sd = player.scooterDist;
+      if (sd >= SCOOTER_BURN_PX) {
+        const heat = Math.min(1, (sd - SCOOTER_BURN_PX) / (SCOOTER_BOOM_PX - SCOOTER_BURN_PX));
+        if (!player.scooterBurnSaid) {
+          player.scooterBurnSaid = true;
+          floatText(player.x + player.w * 0.5, player.y - 14, "LE MOTEUR CRAME !", {
+            color: "#ff9a3c", size: 14, life: 1.2,
+          });
+        }
+        const back = (player.vx >= 0 ? 1 : -1) * -1;
+        const ex = player.x + player.w * 0.5 + back * player.w * 0.3;
+        const ey = player.y + player.h - 18;
+        if (Math.random() < 0.35 + heat * 0.55) scooterFire(ex, ey, heat);
+        if (Math.random() < 0.25 + heat * 0.5) scooterBlackSmoke(ex, ey - 6, heat);
+      }
+      if (sd >= SCOOTER_BOOM_PX) explodeScooter();
+    }
+
     // Scooter en roulant : roue arrière + fumée ; perso aligné sur le sens
     if (player.onScooter && Math.abs(player.vx) > 18) {
       const scootFace = player.vx >= 0 ? 1 : -1;
@@ -13703,6 +13930,8 @@ on</button>
           player.facing = 1;
           player.scooterWheel = 0;
           player.scooterSmokeT = 0;
+          player.scooterDist = 0;
+          player.scooterBurnSaid = false;
           AudioFX.power();
           addTrauma(0.1);
           floatText(c.x + c.w * 0.5, cy - 8, "SCOOTER !", {
@@ -13783,7 +14012,7 @@ on</button>
     }
 
     // Contact corps CRS : hitbox corps serrée + seuil d’overlap (frôler = OK)
-    if (!stomped && player.invuln <= 0) {
+    if (!stomped && player.invuln <= 0 && !bossCleared) {
       let hit = null;
       for (let i = 0; i < obstacles.length; i++) {
         const o = obstacles[i];
@@ -14144,7 +14373,7 @@ on</button>
         continue;
       }
 
-      if (player.invuln <= 0 && aabb(player, { x: s.x + 1, y: s.y + 2, w: s.w - 2, h: s.h - 2 })) {
+      if (player.invuln <= 0 && !bossCleared && aabb(player, { x: s.x + 1, y: s.y + 2, w: s.w - 2, h: s.h - 2 })) {
         fallingSpikes.splice(i, 1);
         if (player.rocketArmor > 0) {
           player.rocketArmor = 0;
@@ -14218,7 +14447,7 @@ on</button>
         continue;
       }
 
-      if (player.invuln <= 0 && aabb(player, { x: r.x, y: r.y, w: r.w, h: r.h })) {
+      if (player.invuln <= 0 && !bossCleared && aabb(player, { x: r.x, y: r.y, w: r.w, h: r.h })) {
         rockets.splice(i, 1);
         if (player.rocketArmor > 0) {
           player.rocketArmor = 0;
@@ -14746,7 +14975,7 @@ on</button>
       return;
     }
 
-    // En attente à ~500 m — « L au carré » au-dessus
+    // En attente à ~461 m — « L au carré » au-dessus
     if (!companion.active) {
       companion.facing = player.x < companion.x ? -1 : 1;
       companion.moving = false;
@@ -15856,6 +16085,72 @@ on</button>
     }
     return A[A.length - 1][1];
   }
+  /**
+   * Grands panneaux publicitaires « à l’américaine » derrière la ville,
+   * là où les toits sont bas. sx = centre dans la bande (px jeu),
+   * w = largeur, deck = hauteur de la plateforme au-dessus du bas de la bande,
+   * glow = intensité des projecteurs (nuit 1, jour plus faible).
+   */
+  const billboardImg = new Image();
+  billboardImg.decoding = "async";
+  billboardImg.src = "assets/billboard-1.webp";
+  const BILLBOARDS = [
+    { sx: 800, w: 300, deck: 172, glow: 1 },   // départ, La Défense de nuit
+    { sx: 1980, w: 290, deck: 170, glow: 1 },  // ~400 m
+    { sx: 5330, w: 290, deck: 118, glow: 0.4 }, // Paris, avant l’arrivée
+  ];
+  // Repères dans l’image (fractions) : plateforme, pylône, projecteurs
+  const BB_DECK = 0.72, BB_POLE_X = 0.543, BB_POLE_W = 0.058;
+  const BB_LAMPS = [[0.294, 0.035], [0.497, 0.075], [0.683, 0.11], [0.854, 0.145]];
+
+  function drawBillboards(off, bottom, z) {
+    if (!(billboardImg.complete && billboardImg.naturalWidth > 0)) return;
+    const ratio = billboardImg.naturalHeight / billboardImg.naturalWidth;
+    for (let i = 0; i < BILLBOARDS.length; i++) {
+      const b = BILLBOARDS[i];
+      const w = b.w * z, h = w * ratio;
+      const left = (b.sx - off) * z - w * 0.5;
+      if (left > W || left + w < 0) continue;
+      const top = bottom - b.deck * z - BB_DECK * h;
+      // Pylône prolongé jusqu’au sol (caché en partie par les immeubles)
+      const imgBottom = top + h;
+      if (imgBottom < bottom) {
+        const px = left + BB_POLE_X * w, pw = BB_POLE_W * w;
+        const g = ctx.createLinearGradient(px - pw / 2, 0, px + pw / 2, 0);
+        g.addColorStop(0, "#2b2a30");
+        g.addColorStop(0.45, "#6d6a72");
+        g.addColorStop(1, "#1d1c21");
+        ctx.fillStyle = g;
+        ctx.fillRect(px - pw / 2, imgBottom - 2, pw, bottom - imgBottom + 2);
+      }
+      ctx.drawImage(billboardImg, left, top, w, h);
+      if (b.glow > 0) {
+        // Projecteurs : halo + nappe de lumière sur l’affiche, léger grésillement
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let l = 0; l < BB_LAMPS.length; l++) {
+          const fl = l === 2 && Math.sin(time * 23 + i) > 0.93 ? 0.35 : 1;
+          const a = b.glow * fl * (0.9 + 0.1 * Math.sin(time * 3 + l));
+          const lx = left + BB_LAMPS[l][0] * w, ly = top + BB_LAMPS[l][1] * h;
+          const r = 22 * z * (w / (300 * z));
+          let g = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
+          g.addColorStop(0, "rgba(255,240,190," + (0.55 * a) + ")");
+          g.addColorStop(1, "rgba(255,220,150,0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+          // cône vers l’affiche
+          const cy = ly + h * 0.16, cr = w * 0.16;
+          g = ctx.createRadialGradient(lx, cy, 0, lx, cy, cr);
+          g.addColorStop(0, "rgba(255,226,170," + (0.14 * a) + ")");
+          g.addColorStop(1, "rgba(255,226,170,0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(lx - cr, cy - cr, cr * 2, cr * 2);
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   function cityBgReady() {
     const im = CITY_BG.imgs[0];
     return !!im && im.complete && im.naturalWidth > 0;
@@ -15870,6 +16165,8 @@ on</button>
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+    // Panneaux derrière les immeubles : les toits masquent le pied du pylône
+    drawBillboards(off, top + h, z);
     for (let i = 0; i < CITY_BG.order.length; i++) {
       const x = (i * CITY_BG.step - off) * z;
       if (x + w < 0 || x > W) continue;
@@ -16862,6 +17159,10 @@ on</button>
     let mirrored = false;
 
     ctx.save();
+    if (o._fade != null && o._fade < 1) {
+      if (o._fade <= 0) { ctx.restore(); return; }
+      ctx.globalAlpha *= o._fade;
+    }
     ctx.imageSmoothingEnabled = true;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -16877,6 +17178,10 @@ on</button>
     } else {
       mirrored = face >= 0;
       ctx.translate(screenX + o.w / 2, screenY + o.h + 2);
+      if (o._topple > 0) {
+        const tp = o._topple;
+        ctx.rotate((o._knockDir || 1) * tp * tp * (3 - 2 * tp) * Math.PI * 0.5);
+      }
       ctx.scale((mirrored ? -1 : 1) * s, s);
       ctx.translate(-30, -100);
       ctx.fillStyle = "rgba(0,0,0,0.28)";
@@ -17719,6 +18024,7 @@ on</button>
       // Cases : 0 debout · 1-4 course · 5 bond · 6 saut (coupes de cheveux intactes uniquement)
       let cell = 0;
       if (inAir) cell = 6;
+      else if (companion.cineAttack && companion.atkPose > 0) cell = 5;
       else if (moving) {
         const ph = (((companion.runPhase || 0) / (Math.PI * 2)) % 1 + 1) % 1;
         cell = 1 + Math.floor(ph * 4);
@@ -18345,6 +18651,7 @@ on</button>
     drawMetro();
     drawLevelProps();
     drawCollectibles();
+    drawScooterWrecks();
     drawObstacles();
     drawRockets();
     if (state !== "menu") {
@@ -19285,11 +19592,18 @@ on</button>
         return [state, Math.round(meters())];
       };
       window.__cops = () => obstacles.map((o) => [Math.round(o.x / PX_PER_METER), o.kind]);
+      window.__scoot = (m) => { player.onScooter = true; player.scooterDist = (m || 0) * PX_PER_METER; player.scooterBurnSaid = false; };
+      window.__ground = (m0, m1) => platforms.filter((p) => p.type === "ground" || p.type === "trap").filter((p) => p.x + p.w > m0 * PX_PER_METER && p.x < m1 * PX_PER_METER).map((p) => [Math.round(p.x / PX_PER_METER * 10) / 10, Math.round((p.x + p.w) / PX_PER_METER * 10) / 10, p.type]);
       window.__dbg = () => ({
         rs: RS, cw: canvas.width,
         pFeet: Math.round(player.y + player.h), pGround: player.onGround,
         cFeet: Math.round(companion.y + companion.h), cAir: !!companion.air,
         cActive: companion.active, dx: Math.round(player.x - companion.x),
+        px: Math.round(player.x), py: Math.round(player.y), vy: Math.round(player.vy), scoot: !!player.onScooter,
+        sd: Math.round((player.scooterDist || 0) / PX_PER_METER), spd: Math.round(player.vx), safe: bossCleared,
+        cine: cine ? cine.phase : null,
+        downed: obstacles.filter((o) => o._downed).length,
+        cop: (() => { let b = null; for (const o of obstacles) { if (o._downed || o.kind === "boss" || o.x + o.w < player.x) continue; if (!b || Math.abs(o.x - player.x) < Math.abs(b.x - player.x)) b = o; } if (!b) return null; const bb = copBodyHitbox(b), hb = copHeadBand(b); return { k: b.kind, x: Math.round(b.x), w: b.w, body: [bb.x, bb.y, bb.w, bb.h].map(Math.round), head: [hb.x, hb.y, hb.w, hb.h].map(Math.round) }; })(),
       });
     }
   } catch (_) {}
