@@ -1,5 +1,7 @@
 /**
- * Classement partagé 92 Rush — Supabase (saison 4).
+ * Classement partagé 92 Rush — Supabase.
+ * Pseudo protégé par un code à 4 chiffres (haché, jamais renvoyé) : sert à récupérer son compte
+ * sur un autre navigateur / téléphone.
  * GET  → ?deviceId=… → { scores, me, season }
  * POST → { scores, name?, deviceId? } → claim pseudo + upsert best score
  *
@@ -9,6 +11,32 @@
  */
 
 const { createClient } = require("@supabase/supabase-js");
+const crypto = require("crypto");
+
+/* —— Code secret (4 chiffres) : récupérer son pseudo sur un autre navigateur / téléphone —— */
+const PIN_MAX_FAILS = 5;
+const PIN_LOCK_MS = 15 * 60 * 1000;
+let pinColumns = true; // passe à false si la colonne pin_hash n’existe pas encore (migration non lancée)
+
+function cleanPin(raw) {
+  const p = String(raw == null ? "" : raw).replace(/\D/g, "");
+  return p.length === 4 ? p : "";
+}
+function hashPin(pin) {
+  const salt = crypto.randomBytes(12).toString("hex");
+  const h = crypto.scryptSync(pin, salt, 32).toString("hex");
+  return salt + ":" + h;
+}
+function checkPin(pin, stored) {
+  if (!pin || !stored || stored.indexOf(":") < 0) return false;
+  const [salt, h] = stored.split(":");
+  const got = crypto.scryptSync(pin, salt, 32);
+  const want = Buffer.from(h, "hex");
+  return want.length === got.length && crypto.timingSafeEqual(got, want);
+}
+function isMissingColumn(err) {
+  return !!err && (String(err.code) === "42703" || /pin_hash|pin_fails|pin_lock/i.test(err.message || ""));
+}
 
 const MAX = 40;
 const SEASON = 5;
@@ -169,14 +197,20 @@ async function fetchTopScores(sb, { fresh } = {}) {
   return scores;
 }
 
-async function getPlayer(sb, deviceId) {
-  const { data, error } = await sb
-    .from("players")
-    .select("device_id, name")
-    .eq("device_id", deviceId)
-    .maybeSingle();
+const PLAYER_COLS_PIN = "device_id, name, pin_hash, pin_fails, pin_lock_until";
+async function selectPlayer(sb, col, val) {
+  if (pinColumns) {
+    const { data, error } = await sb.from("players").select(PLAYER_COLS_PIN).eq(col, val).maybeSingle();
+    if (!error) return data || null;
+    if (!isMissingColumn(error)) throw error;
+    pinColumns = false;
+  }
+  const { data, error } = await sb.from("players").select("device_id, name").eq(col, val).maybeSingle();
   if (error) throw error;
   return data || null;
+}
+async function getPlayer(sb, deviceId) {
+  return selectPlayer(sb, "device_id", deviceId);
 }
 
 async function getDeviceScoreRow(sb, deviceId) {
@@ -198,6 +232,7 @@ async function resolveMe(sb, deviceId) {
   const scoreRow = await getDeviceScoreRow(sb, deviceId);
   return {
     name: player.name,
+    hasPin: pinColumns ? !!player.pin_hash : true,
     entry: rowToScore(scoreRow),
     deviceId,
   };
@@ -219,30 +254,57 @@ function isUniqueViolation(err) {
 }
 
 /**
- * Lie le pseudo à l’appareil. Si l’appareil change de pseudo, sa ligne de score
- * suit le nouveau nom (pas de ligne fantôme laissée au classement).
+ * Lie le pseudo à l’appareil.
+ * - pseudo libre → il est à nous (avec le code s’il est fourni) ;
+ * - pseudo à nous → on peut y ajouter un code s’il n’en a pas ;
+ * - pseudo d’un autre appareil → il faut le bon code : le compte passe sur cet appareil ;
+ * - vieux pseudo sans code et sans score cette saison → libéré.
+ * Si l’appareil change de pseudo, sa ligne de score suit le nouveau nom.
  */
-async function claimOrCheckName(sb, deviceId, claimName) {
+async function claimOrCheckName(sb, deviceId, claimName, pin) {
   const nameKey = claimName.toLowerCase();
-  const { data: owner, error } = await sb
-    .from("players")
-    .select("device_id, name")
-    .eq("name_key", nameKey)
-    .maybeSingle();
-  if (error) throw error;
+  const owner = await selectPlayer(sb, "name_key", nameKey);
+
   if (owner && owner.device_id !== deviceId) {
-    return { nameTaken: true, canClaim: false };
+    if (!pinColumns) return { nameTaken: true, canClaim: false };
+    if (owner.pin_hash) {
+      const lockUntil = owner.pin_lock_until ? new Date(owner.pin_lock_until).getTime() : 0;
+      if (lockUntil > Date.now()) return { nameTaken: true, canClaim: false, needPin: true, locked: true };
+      if (!pin) return { nameTaken: true, canClaim: false, needPin: true };
+      if (!checkPin(pin, owner.pin_hash)) {
+        const fails = (owner.pin_fails | 0) + 1;
+        await sb.from("players").update({
+          pin_fails: fails >= PIN_MAX_FAILS ? 0 : fails,
+          pin_lock_until: fails >= PIN_MAX_FAILS ? new Date(Date.now() + PIN_LOCK_MS).toISOString() : null,
+        }).eq("device_id", owner.device_id);
+        return { nameTaken: true, canClaim: false, needPin: true, badPin: true, locked: fails >= PIN_MAX_FAILS };
+      }
+      await moveAccount(sb, owner.device_id, deviceId);
+      topCache = null;
+      return { nameTaken: false, canClaim: true, recovered: true };
+    }
+    // Ancien pseudo sans code : protégé s’il a joué cette saison, sinon libéré
+    const oldRow = await getDeviceScoreRow(sb, owner.device_id);
+    if (oldRow) return { nameTaken: true, canClaim: false };
+    await releasePlayer(sb, owner.device_id);
   }
 
-  const current = owner || (await getPlayer(sb, deviceId));
+  const current = owner && owner.device_id === deviceId ? owner : await getPlayer(sb, deviceId);
   if (current && current.name === claimName) {
+    if (pin && pinColumns && !current.pin_hash) {
+      const { error } = await sb.from("players")
+        .update({ pin_hash: hashPin(pin), pin_fails: 0, updated_at: new Date().toISOString() })
+        .eq("device_id", deviceId);
+      if (error) throw error;
+      return { nameTaken: false, canClaim: true, pinSet: true };
+    }
     return { nameTaken: false, canClaim: true };
   }
 
-  const { error: upErr } = await sb.from("players").upsert(
-    { device_id: deviceId, name: claimName, updated_at: new Date().toISOString() },
-    { onConflict: "device_id" }
-  );
+  const row = { device_id: deviceId, name: claimName, updated_at: new Date().toISOString() };
+  // Nouveau pseudo : nouveau code (sinon on garde l’ancien code de l’appareil)
+  if (pinColumns && pin) { row.pin_hash = hashPin(pin); row.pin_fails = 0; row.pin_lock_until = null; }
+  const { error: upErr } = await sb.from("players").upsert(row, { onConflict: "device_id" });
   if (upErr) {
     // Course : un autre device a pris le name_key entre-temps
     if (isUniqueViolation(upErr)) return { nameTaken: true, canClaim: false };
@@ -269,6 +331,35 @@ async function claimOrCheckName(sb, deviceId, claimName) {
 
   topCache = null;
   return { nameTaken: false, canClaim: true };
+}
+
+/** Supprime un joueur (ses vieilles lignes de score restent, détachées). */
+async function releasePlayer(sb, deviceId) {
+  const { error: e1 } = await sb.from("scores").update({ device_id: null }).eq("device_id", deviceId);
+  if (e1) throw e1;
+  const { error: e2 } = await sb.from("players").delete().eq("device_id", deviceId);
+  if (e2) throw e2;
+}
+
+/** Bon code : le compte (pseudo + score de la saison) passe de l’ancien appareil au nouveau. */
+async function moveAccount(sb, fromDevice, toDevice) {
+  // L’ancienne identité du nouvel appareil disparaît (son score de saison avec)
+  const { error: e0 } = await sb.from("scores").delete().eq("season", SEASON).eq("device_id", toDevice);
+  if (e0) throw e0;
+  await releasePlayer(sb, toDevice);
+  // Détache les scores de l’ancien appareil, déplace le joueur, rattache
+  const { data: rows, error: e1 } = await sb.from("scores").select("id").eq("device_id", fromDevice);
+  if (e1) throw e1;
+  const { error: e2 } = await sb.from("scores").update({ device_id: null }).eq("device_id", fromDevice);
+  if (e2) throw e2;
+  const { error: e3 } = await sb.from("players")
+    .update({ device_id: toDevice, pin_fails: 0, pin_lock_until: null, updated_at: new Date().toISOString() })
+    .eq("device_id", fromDevice);
+  if (e3) throw e3;
+  for (const r of rows || []) {
+    const { error } = await sb.from("scores").update({ device_id: toDevice }).eq("id", r.id);
+    if (error) throw error;
+  }
 }
 
 /** Garde le meilleur score de l’appareil. Écriture conditionnelle (pas d’écrasement en course). */
@@ -423,13 +514,19 @@ module.exports = async function handler(req, res) {
       }
 
       const claimName = cleanName(body.name);
+      const pin = cleanPin(body.pin);
       let nameTaken = false;
+      let claimInfo = {};
 
       if (deviceId) {
         let myName = "";
         if (claimName) {
-          const claim = await claimOrCheckName(sb, deviceId, claimName);
+          const claim = await claimOrCheckName(sb, deviceId, claimName, pin);
           nameTaken = !!claim.nameTaken;
+          claimInfo = {
+            needPin: !!claim.needPin, badPin: !!claim.badPin, locked: !!claim.locked,
+            recovered: !!claim.recovered, pinSet: !!claim.pinSet,
+          };
           if (claim.canClaim) myName = claimName;
         } else {
           // Score sans renommer : pseudo déjà lié à l’appareil
@@ -446,7 +543,7 @@ module.exports = async function handler(req, res) {
         fetchTopScores(sb, { fresh: true }),
         resolveMe(sb, deviceId),
       ]);
-      res.status(200).json({ scores, me, nameTaken, season: SEASON });
+      res.status(200).json({ scores, me, nameTaken, ...claimInfo, season: SEASON });
       return;
     }
 

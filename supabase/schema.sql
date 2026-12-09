@@ -29,3 +29,9 @@ create index if not exists scores_season_rank_idx on public.scores (season, win 
 -- Accès uniquement via service_role côté API Vercel (pas d’anon côté front)
 alter table public.players enable row level security;
 alter table public.scores enable row level security;
+
+-- Saison 5 : code secret (4 chiffres, haché côté API) pour récupérer son pseudo
+-- sur un autre navigateur / téléphone. À lancer une fois dans le SQL Editor.
+alter table public.players add column if not exists pin_hash text;
+alter table public.players add column if not exists pin_fails int not null default 0;
+alter table public.players add column if not exists pin_lock_until timestamptz;

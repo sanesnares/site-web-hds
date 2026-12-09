@@ -4838,6 +4838,19 @@
       letter-spacing: 0.02em;
     }
     .pseudo-msg.show { display: block; }
+    .pseudo-msg.ok { color: #5dffa8 !important; }
+    .pseudo-msg.info { color: #ffe08a !important; }
+    #start-screen .home .pin-input {
+      flex: 0 0 84px; width: 84px; padding: 0 10px; text-align: center; letter-spacing: 0.3em;
+    }
+    #start-screen .home .pin-input::placeholder { letter-spacing: 0.02em; }
+    .pseudo-hint {
+      display: none; margin: 6px 0 0; font-family: var(--font-ui); font-size: 12px; line-height: 1.35;
+      color: rgba(200, 210, 224, 0.72); text-align: left;
+    }
+    #start-screen .home .player-id:not(.has-pseudo) .pseudo-hint,
+    #start-screen .home .player-id.editing .pseudo-hint { display: block; }
+    #pause-sub:empty { display: none; }
 
     /* Bouton Partager mon score */
     .btn.btn-share {
@@ -6269,7 +6282,7 @@ on</button>
       <div class="u2 pause2">
         <header class="u2-head">
           <h1 class="u2-title" id="pause-title">Pause</h1>
-          <p class="u2-sub" id="pause-sub">Son étouffé · partie figée</p>
+          <p class="u2-sub" id="pause-sub"></p>
         </header>
         <div id="pause-main" class="pause2-main">
           <button class="u2-cta" id="btn-resume" type="button">Reprendre</button>
@@ -6321,9 +6334,12 @@ on</button>
             </button>
             <div class="player-id-row">
               <label class="sr-only" for="pseudo-input">Pseudo</label>
-              <input id="pseudo-input" class="pseudo-input" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="done" placeholder="Choisis ton pseudo" spellcheck="false" inputmode="text" />
+              <input id="pseudo-input" class="pseudo-input" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="next" placeholder="Choisis ton pseudo" spellcheck="false" inputmode="text" />
+              <label class="sr-only" for="pin-input">Code à 4 chiffres</label>
+              <input id="pin-input" class="pseudo-input pin-input" type="password" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="Code" />
               <button class="pseudo-ok" id="btn-pseudo-save" type="button">OK</button>
             </div>
+            <p class="pseudo-hint" id="pseudo-hint">Code à 4 chiffres : il te permet de retrouver ton pseudo sur un autre téléphone ou navigateur.</p>
             <p class="pseudo-msg" id="pseudo-msg" role="alert"></p>
           </div>
 
@@ -6723,6 +6739,7 @@ on</button>
   const META_KEY = "hds92_meta_v1";
   const ADMIN_KEY = "hds92_admin_v1";
   const PSEUDO_KEY = "hds92_pseudo_v5"; // reset global saison 5 (sortie publique)
+  const PIN_KEY = "hds92_pin_v1"; // code du pseudo (sur CE téléphone seulement)
   const BOARD_KEY = "hds92_board_v5";
   const DEVICE_KEY = "hds92_device_v1"; // 1 téléphone = 1 id (conservé entre saisons)
   const BOARD_API = "/api/leaderboard";
@@ -6826,6 +6843,7 @@ on</button>
     bestD: document.getElementById("hud-best-dist"),
     bestC: document.getElementById("hud-best-cam"),
     pseudoInput: document.getElementById("pseudo-input"),
+    pinInput: document.getElementById("pin-input"),
     btnPseudoSave: document.getElementById("btn-pseudo-save"),
     startBoardList: document.getElementById("start-board-list"),
     endBoardList: document.getElementById("end-board-list"),
@@ -10039,6 +10057,24 @@ on</button>
   let runTimeMs = 0;
   let runTimerOn = false;
   let playerPseudo = "";
+  let confirmedPseudo = ""; // pseudo que le serveur a lié à cet appareil
+  let pendingPin = "";
+  const cleanPinUI = (v) => { const p = String(v || "").replace(/\D/g, "").slice(0, 4); return p.length === 4 ? p : ""; };
+  function loadPin() { try { return cleanPinUI(localStorage.getItem(PIN_KEY)); } catch (_) { return ""; } }
+  function savePin(p) { try { if (p) localStorage.setItem(PIN_KEY, p); } catch (_) {} }
+  function showPseudoMsg(text, kind) {
+    const m = document.getElementById("pseudo-msg");
+    if (!m) return;
+    m.textContent = text || "";
+    m.classList.toggle("show", !!text);
+    m.classList.toggle("ok", kind === "ok");
+    m.classList.toggle("info", kind === "info");
+  }
+  function flagPinMissing() {
+    if (!el.pinInput) return;
+    el.pinInput.classList.add("pseudo-missing");
+    setTimeout(() => el.pinInput && el.pinInput.classList.remove("pseudo-missing"), 900);
+  }
   let boardCache = [];
 
   function formatRunTime(ms) {
@@ -10195,6 +10231,10 @@ on</button>
     if (!remote) return false;
     const myDid = getDeviceId();
     if (me.deviceId && me.deviceId !== myDid) return false;
+    confirmedPseudo = remote;
+    if (me.hasPin === false && (playerPseudo || loadPseudo()) === remote) {
+      showPseudoMsg("Protège ton pseudo : ajoute un code à 4 chiffres (touche ton pseudo).", "info");
+    }
     const local = playerPseudo || loadPseudo();
     if (local) return false; // le téléphone a déjà son pseudo
     savePseudo(remote);
@@ -10374,6 +10414,7 @@ on</button>
         body: JSON.stringify({
           scores: myBoardEntries(),
           name: name || undefined,
+          pin: pendingPin || loadPin() || undefined,
           deviceId,
         }),
       });
@@ -10383,17 +10424,26 @@ on</button>
         boardOffline = false;
         saveBoardLocal(boardFromServer(data.scores));
       }
+      if (data && data.throttled) { refreshBoardUI(); return; }
+      const sentPin = pendingPin;
       applyBoardMe(data && data.me);
-      const pseudoMsgEl = document.getElementById("pseudo-msg");
       if (data && data.nameTaken) {
-        if (pseudoMsgEl) {
-          pseudoMsgEl.textContent = "Ce pseudo est déjà pris sur un autre téléphone.";
-          pseudoMsgEl.classList.add("show");
-        }
-        if (el.pseudoInput) el.pseudoInput.classList.add("pseudo-missing");
+        let msg = "Ce pseudo est déjà pris : choisis-en un autre.";
+        if (data.locked) msg = "Trop d’essais. Réessaie dans 15 minutes.";
+        else if (data.badPin) msg = "Code incorrect.";
+        else if (data.needPin) msg = "Ce pseudo est déjà pris. C’est toi ? Entre ton code.";
+        showPseudoMsg(msg);
+        pendingPin = "";
+        if (el.pinInput) el.pinInput.value = "";
         syncPseudoUI(true); // pseudo refusé : on rouvre le champ
-      } else if (pseudoMsgEl) {
-        pseudoMsgEl.classList.remove("show");
+        if (data.needPin && el.pinInput) { flagPinMissing(); el.pinInput.focus(); }
+        else if (el.pseudoInput) el.pseudoInput.classList.add("pseudo-missing");
+      } else {
+        const me = data && data.me;
+        if (me && me.name && sentPin) { savePin(sentPin); pendingPin = ""; if (el.pinInput) el.pinInput.value = ""; }
+        if (data && data.recovered) showPseudoMsg("Compte récupéré ✓", "ok");
+        else if (data && data.pinSet) showPseudoMsg("Code enregistré ✓", "ok");
+        else if (!(me && me.hasPin === false)) showPseudoMsg("");
       }
     } catch (_) {
       try {
@@ -10600,6 +10650,20 @@ on</button>
 
   function ensurePseudoForPlay() {
     const fromInput = el.pseudoInput ? el.pseudoInput.value : "";
+    const wanted = String(fromInput || playerPseudo || loadPseudo() || "").trim();
+    if (wanted && wanted !== confirmedPseudo && !boardOffline && !pendingPin) {
+      const pin = cleanPinUI(el.pinInput && el.pinInput.value);
+      if (!pin) {
+        syncPseudoUI(true);
+        showPseudoMsg("Choisis aussi un code à 4 chiffres.", "info");
+        flagPinMissing();
+        if (el.pinInput) el.pinInput.focus();
+        return false;
+      }
+      pendingPin = pin;
+      savePseudo(wanted);
+      syncBoardRemote();
+    }
     const n = savePseudo(fromInput || playerPseudo || loadPseudo());
     if (!n) {
       if (el.pseudoInput) {
@@ -10627,6 +10691,17 @@ on</button>
 
   function commitPseudoFromUI() {
     const raw = el.pseudoInput ? el.pseudoInput.value : "";
+    const pin = cleanPinUI(el.pinInput && el.pinInput.value);
+    const wanted = String(raw || "").trim();
+    if (wanted && wanted !== confirmedPseudo && !pin && !boardOffline) {
+      // Nouveau pseudo : il faut un code (pour pouvoir le retrouver ailleurs)
+      playerPseudo = wanted.slice(0, 20);
+      showPseudoMsg("Choisis aussi un code à 4 chiffres.", "info");
+      flagPinMissing();
+      if (el.pinInput) el.pinInput.focus();
+      return "";
+    }
+    if (pin) pendingPin = pin;
     const n = savePseudo(raw);
     if (n) syncPseudoUI(false);
     refreshBoardUI();
@@ -10683,8 +10758,7 @@ on</button>
       el.btnPseudoSave.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        commitPseudoFromUI();
-        syncBoardRemote();
+        if (commitPseudoFromUI()) syncBoardRemote();
       });
     }
     if (el.pseudoInput) {
@@ -10692,8 +10766,11 @@ on</button>
         e.stopPropagation();
         if (e.key === "Enter") {
           e.preventDefault();
-          commitPseudoFromUI();
-          syncBoardRemote();
+          if (el.pinInput && !cleanPinUI(el.pinInput.value) && el.pseudoInput.value.trim() !== confirmedPseudo) {
+            el.pinInput.focus();
+            return;
+          }
+          if (commitPseudoFromUI()) syncBoardRemote();
           el.pseudoInput.blur();
         }
       });
@@ -10705,9 +10782,20 @@ on</button>
         if (el.pseudoInput.value !== v) el.pseudoInput.value = v;
         playerPseudo = String(v || "").trim().slice(0, 20);
       });
-      el.pseudoInput.addEventListener("change", () => {
-        commitPseudoFromUI();
-        syncBoardRemote();
+    }
+    if (el.pinInput) {
+      ["keyup", "keypress"].forEach((t) => el.pinInput.addEventListener(t, (e) => e.stopPropagation()));
+      el.pinInput.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (commitPseudoFromUI()) syncBoardRemote();
+          el.pinInput.blur();
+        }
+      });
+      el.pinInput.addEventListener("input", () => {
+        const v = el.pinInput.value.replace(/\D/g, "").slice(0, 4);
+        if (el.pinInput.value !== v) el.pinInput.value = v;
       });
     }
   }
@@ -15570,7 +15658,7 @@ on</button>
     const hint = document.getElementById("pause-hint");
     if (main) main.classList.remove("hidden");
     if (confirm) confirm.classList.add("hidden");
-    if (sub) sub.textContent = "Son étouffé · partie figée";
+    if (sub) sub.textContent = "";
     if (hint) hint.textContent = "P ou Échap pour reprendre";
   }
 
@@ -16341,8 +16429,86 @@ on</button>
   for (let i = 0; i < 7; i++) {
     const im = new Image();
     im.decoding = "async";
-    im.src = "assets/bg/city-" + i + ".webp";
+    im.src = "assets/bg/city-" + i + ".webp?v=2";
     CITY_BG.imgs.push(im);
+  }
+  /* Fond vivant : feux rouges qui clignotent, groupes de fenêtres qui s’éteignent / se rallument,
+     flèches des grues qui tournent (coordonnées dans l’image source 1440 px) */
+  const CITY_FX = {"dots":{"0":[[33.0,23.5],[46.0,48.0],[91.6,81.8],[90.0,85.5],[243.0,92.7],[236.3,110.3],[222.0,121.0],[232.0,122.7],[224.0,123.0],[157.0,124.0],[639.0,124.5],[158.0,127.4],[474.0,129.5],[472.0,131.0],[263.0,133.3],[266.0,133.0],[618.5,137.3],[273.6,138.6],[621.0,138.0],[166.8,142.0],[621.0,143.0],[452.2,149.8],[488.0,151.0],[147.7,156.4],[488.0,155.0],[496.8,158.2],[168.0,168.5],[426.5,169.0],[592.0,170.0],[508.5,175.0],[507.0,177.0],[783.0,178.0],[781.3,180.3],[186.5,183.0],[193.6,184.6],[195.0,186.0],[403.6,187.8],[574.8,189.0],[330.0,195.0],[107.0,197.0],[323.0,212.3],[341.2,212.5],[810.0,212.0],[768.0,215.0],[808.0,215.0],[760.0,217.0],[556.5,219.0],[349.5,221.0],[532.0,228.7],[571.0,229.0],[573.0,229.0],[305.9,235.1],[366.2,234.8],[218.0,236.0],[738.3,237.6],[684.2,240.2],[653.5,250.0],[657.0,250.5],[693.5,250.7],[713.3,261.3],[906.9,266.0],[386.0,267.5],[388.0,269.0],[294.2,272.2],[286.0,277.0],[289.0,277.0],[1388.0,288.0],[1389.0,290.0],[904.0,293.0],[1395.5,300.0],[1395.5,302.0],[968.4,307.3],[984.0,310.5],[984.0,313.0],[888.0,314.5],[836.0,315.0],[885.5,315.0],[1067.0,322.5],[1065.0,323.0],[935.8,328.2],[1000.0,327.0],[1371.0,327.5],[1001.0,329.0],[1309.0,338.0],[922.0,342.0],[1277.0,362.0],[1113.0,363.0],[1319.0,363.0],[1114.7,364.7],[1174.0,374.0],[1351.0,377.0],[1351.0,379.0],[1090.5,382.5],[1023.8,384.8],[1331.0,396.0],[1256.0,413.0]],"1":[[1406.0,99.0],[1395.7,118.7],[1389.0,129.0],[1389.0,131.0],[1370.7,148.7],[1352.2,153.6],[1355.0,153.0],[1181.0,155.5],[1179.2,158.2],[1349.0,162.5],[1347.0,166.0],[923.5,174.0],[925.0,176.0],[184.0,177.0],[923.0,177.0],[1187.6,179.6],[185.0,180.5],[1189.0,182.0],[1168.9,187.2],[1304.2,188.8],[959.0,203.0],[1204.3,202.3],[962.0,206.5],[863.6,208.4],[1297.6,209.4],[1138.2,210.2],[966.5,211.5],[210.5,212.5],[972.0,217.0],[974.0,220.0],[1328.0,223.5],[1330.0,224.0],[1285.0,226.0],[1284.2,228.4],[1287.0,227.0],[141.2,237.5],[84.6,239.2],[1276.5,238.5],[1277.0,241.0],[842.0,243.0],[844.0,243.0],[838.2,245.2],[1225.0,246.0],[1223.0,247.5],[57.0,248.5],[95.0,248.0],[1225.0,249.0],[55.3,250.7],[95.0,250.7],[116.0,260.0],[1235.3,263.5],[1233.0,264.0],[310.5,266.2],[308.0,266.0],[1244.0,273.0],[1257.1,280.0],[789.8,289.2],[1264.5,289.5],[1268.0,290.0],[1216.0,291.0],[1214.0,293.0],[817.0,298.0],[798.0,301.0],[796.0,301.0],[816.0,301.0],[1111.0,303.0],[265.0,305.0],[370.0,306.5],[385.0,311.0],[288.0,314.0],[290.0,314.0],[290.0,316.0],[348.0,317.0],[467.0,321.0],[469.0,322.5],[338.0,327.0],[403.5,327.5],[336.8,328.8],[710.0,336.0],[712.0,337.0],[999.5,336.5],[322.3,341.3],[439.6,362.8],[679.0,362.5],[681.0,362.5],[722.0,362.5],[515.0,364.5],[559.0,364.5],[517.0,365.0],[433.0,370.0],[753.0,378.0],[426.0,382.5],[493.0,382.0],[427.0,385.0],[731.0,396.3],[658.0,410.0],[659.0,412.0]],"2":[[53.3,97.0],[40.0,116.5],[42.0,119.0],[183.9,179.0],[171.0,203.5],[193.3,205.7],[171.0,206.0],[180.3,212.7],[189.0,212.0],[201.5,212.0],[210.5,213.5],[214.0,213.0],[160.0,217.0],[157.0,219.0],[154.0,220.7],[150.3,222.3],[146.5,224.5],[141.5,236.0],[144.5,237.0],[140.0,238.5],[82.7,248.0],[90.0,249.0],[92.0,250.8],[99.4,258.6],[116.0,263.0],[308.0,265.5],[310.5,266.2],[266.0,305.0],[370.0,308.0],[360.5,311.5],[384.6,310.6],[290.0,315.5],[238.0,315.0],[285.5,315.0],[348.0,317.5],[392.0,319.0],[465.0,322.5],[336.0,328.5],[403.0,329.0],[322.0,342.0],[324.0,341.0],[439.5,365.0],[515.0,365.0],[517.0,365.0],[433.0,372.0],[426.0,383.0],[471.0,387.0]],"4":[[1253.4,352.0],[1243.3,353.7],[1126.5,353.5],[1117.0,355.0],[1097.0,359.0],[1178.0,362.5],[1277.5,364.0],[1270.0,366.0],[1267.0,366.0],[1292.8,374.0],[970.0,376.5],[980.0,376.0],[990.4,379.4],[1023.0,377.0],[1023.0,380.5],[904.5,384.5],[1070.4,386.2],[914.5,387.5],[1406.0,386.0],[894.0,387.0],[1406.0,388.0],[1384.3,391.0],[1366.3,400.7],[1382.0,400.5]]},"zones":{"0":[[221,121,19,29],[36,157,26,5],[150,222,27,16],[338,241,20,27],[481,258,19,12],[759,255,29,15],[468,270,32,30],[36,318,36,8],[72,300,20,26],[468,301,36,29],[504,312,36,17],[489,330,15,30],[504,337,5,23],[940,334,28,26],[438,360,22,30],[324,425,34,13],[511,424,24,15],[616,431,28,7],[759,440,25,7],[117,452,26,8],[1082,468,28,5],[1116,480,19,6]],"1":[[1370,186,22,24],[1154,214,34,26],[1188,214,16,26],[155,255,25,15],[182,254,26,14],[1276,240,20,30],[1352,245,15,15],[151,270,29,30],[183,296,25,4],[1282,270,14,24],[864,310,28,6],[1152,308,24,18],[1370,300,22,14],[252,332,34,28],[341,336,18,24],[864,334,36,20],[1230,346,30,14],[1310,362,22,6],[1332,363,26,5],[180,390,31,7],[900,412,36,8],[938,396,29,24],[828,434,36,7],[864,434,36,7],[288,450,24,20],[506,468,30,12],[1340,450,18,18],[1374,459,30,21],[510,480,30,6]],"2":[[150,242,30,28],[180,254,17,14],[155,334,25,17],[324,336,36,24],[360,334,9,24],[156,372,24,18],[38,441,34,7]]},"cranes":[{"f":0,"x":877,"y":256,"w":115,"h":48,"ax":0,"px":31},{"f":0,"x":1041,"y":317,"w":85,"h":37,"ax":117,"px":25},{"f":1,"x":276,"y":256,"w":118,"h":47,"ax":204,"px":33},{"f":1,"x":443,"y":317,"w":84,"h":37,"ax":324,"px":24},{"f":2,"x":276,"y":256,"w":118,"h":47,"ax":410,"px":33},{"f":2,"x":443,"y":317,"w":84,"h":37,"ax":530,"px":24}]};
+  const cityWinImgs = {};
+  [0, 1, 2].forEach((i) => { const im = new Image(); im.decoding = "async"; im.src = "assets/bg/win-" + i + ".webp"; cityWinImgs[i] = im; });
+  const cityCraneImg = new Image(); cityCraneImg.decoding = "async"; cityCraneImg.src = "assets/bg/cranes.webp";
+  let cityDotSpr = null;
+  function cityDotSprite() {
+    if (cityDotSpr) return cityDotSpr;
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const g = c.getContext("2d");
+    const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, "rgba(255,225,215,1)");
+    gr.addColorStop(0.22, "rgba(255,50,40,0.95)");
+    gr.addColorStop(0.5, "rgba(230,20,30,0.3)");
+    gr.addColorStop(1, "rgba(255,0,30,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    return (cityDotSpr = c);
+  }
+  const fxHash = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  /** ox / oy = coin haut-gauche de la tuile à l’écran, s = échelle (écran / px source) */
+  function drawCityFx(fi, ox, oy, s) {
+    const t = time;
+    // Grues : la flèche pivote autour du mât (rotation vue de face = largeur en cosinus)
+    if (cityCraneImg.complete && cityCraneImg.naturalWidth) {
+      const cr = CITY_FX.cranes;
+      for (let j = 0; j < cr.length; j++) {
+        const c = cr[j];
+        if (c.f !== fi) continue;
+        const ang = t * (Math.PI * 2 / (34 + j * 7)) * (j % 2 ? -1 : 1) + j * 1.7;
+        let k = Math.cos(ang);
+        if (Math.abs(k) < 0.05) k = k < 0 ? -0.05 : 0.05;
+        ctx.save();
+        ctx.translate(ox + (c.x + c.px) * s, 0);
+        ctx.scale(k, 1);
+        ctx.globalAlpha = 0.82 + 0.18 * Math.abs(k);
+        ctx.drawImage(cityCraneImg, c.ax, 0, c.w, c.h, -c.px * s, oy + c.y * s, c.w * s, c.h * s);
+        ctx.restore();
+      }
+    }
+    // Fenêtres : chaque groupe a son cycle ; certains grésillent en changeant d’état
+    const wi = cityWinImgs[fi], zones = CITY_FX.zones[fi];
+    if (zones && wi && wi.complete && wi.naturalWidth) {
+      for (let j = 0; j < zones.length; j++) {
+        const z = zones[j];
+        const P = 14 + fxHash(fi, j) * 22;
+        const off = 0.22 + fxHash(j, fi + 3) * 0.2;
+        const u = ((t + fxHash(fi + 7, j) * P) % P) / P;
+        if (u >= off) continue;
+        const e = Math.min(u, off - u) * P; // secondes depuis / avant le changement
+        let a = Math.min(1, e / 0.35);
+        if (fxHash(j, 9 + fi) < 0.35 && e < 0.6) a = Math.sin(t * 47 + j) > 0 ? 1 : 0.15;
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a;
+        ctx.drawImage(wi, z[0], z[1], z[2], z[3], ox + z[0] * s, oy + z[1] * s, z[2] * s, z[3] * s);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Feux rouges d’obstacle : clignotent par groupes de quartier
+    const dots = CITY_FX.dots[fi];
+    if (dots) {
+      const spr = cityDotSprite();
+      const R = Math.max(2.5, 4.2 * s * 1.5);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let j = 0; j < dots.length; j++) {
+        const d = dots[j];
+        const grp = Math.floor(d[0] / 160);
+        const ph = (t * 0.55 + fxHash(grp, fi) + (j % 3 === 0 ? 0.5 : 0)) % 1;
+        if (ph > 0.42) continue;
+        const a = ph < 0.06 ? ph / 0.06 : (ph > 0.34 ? (0.42 - ph) / 0.08 : 1);
+        ctx.globalAlpha = a * 0.85;
+        const x = ox + d[0] * s, y = oy + d[1] * s;
+        ctx.drawImage(spr, x - R, y - R, R * 2, R * 2);
+      }
+      ctx.restore();
+    }
   }
   /** Position de la caméra → décalage dans la bande, calé sur les zones du jeu */
   const CITY_BG_ANCHORS = [
@@ -16452,16 +16618,19 @@ on</button>
     for (let i = 0; i < CITY_BG.order.length; i++) {
       const x = (i * CITY_BG.step - off) * z;
       if (x + w < 0 || x > W) continue;
-      const im = CITY_BG.imgs[CITY_BG.order[i]];
+      const fi = CITY_BG.order[i];
+      const im = CITY_BG.imgs[fi];
       if (!im.complete || !im.naturalWidth) continue;
       if (CITY_BG.flip[i]) {
         ctx.save();
         ctx.translate(Math.round(x) + w, 0);
         ctx.scale(-1, 1);
         ctx.drawImage(im, 0, top, w, h);
+        if (!REDUCED_MOTION) drawCityFx(fi, 0, top, w / 1440);
         ctx.restore();
       } else {
         ctx.drawImage(im, Math.round(x), top, w, h);
+        if (!REDUCED_MOTION) drawCityFx(fi, Math.round(x), top, w / 1440);
       }
     }
     // Panneaux devant les immeubles (pylône jusqu’au sol de la bande)
