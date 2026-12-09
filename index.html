@@ -4668,6 +4668,51 @@
     }
 
     /* Particules ambiantes (accueil uniquement) */
+    /* Accueil : covers + t-shirts qui dérivent derrière les boutons */
+    .home-floaters {
+      position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1;
+      perspective: 900px;
+      transition: opacity 0.3s ease;
+    }
+    #start-screen.launching .home-floaters { opacity: 0; }
+    .home-floaters .fl {
+      position: absolute; left: 0; top: 0;
+      width: 120px; aspect-ratio: 1;
+      will-change: transform, opacity, filter;
+    }
+    .home-floaters .fl > img { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .home-floaters .fl.cover > img {
+      border-radius: 6px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.06);
+      animation: fl-tilt 9s ease-in-out infinite alternate;
+    }
+    .home-floaters .fl.prop > img {
+      filter: drop-shadow(0 0 12px rgba(140, 200, 255, 0.35)) drop-shadow(0 12px 20px rgba(0,0,0,0.6)) brightness(1.15);
+      animation: fl-tilt 7s ease-in-out infinite alternate;
+    }
+    .home-floaters .fl.sprite > img {
+      filter: drop-shadow(0 0 14px rgba(140, 200, 255, 0.4)) drop-shadow(0 12px 20px rgba(0,0,0,0.6)) brightness(1.2);
+      animation: fl-spin 8s linear infinite;
+    }
+    .home-floaters .tee3d {
+      position: relative; width: 100%; height: 100%;
+      transform-style: preserve-3d;
+      animation: fl-spin 7s linear infinite;
+    }
+    .home-floaters .tee3d img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      filter: drop-shadow(0 0 14px rgba(140, 200, 255, 0.45)) drop-shadow(0 14px 24px rgba(0,0,0,0.6)) brightness(1.35);
+    }
+    .home-floaters .tee3d .b { transform: rotateY(180deg); }
+    @keyframes fl-tilt {
+      from { transform: perspective(700px) rotateY(-18deg) rotateX(6deg); }
+      to   { transform: perspective(700px) rotateY(18deg) rotateX(-4deg); }
+    }
+    @keyframes fl-spin { to { transform: rotateY(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .home-floaters { display: none; }
+    }
     .amb-particles {
       position: absolute;
       inset: 0;
@@ -4818,7 +4863,7 @@
       text-shadow: 0 0 8px rgba(61, 255, 154, 0.55);
       margin-top: 2px;
     }
-    .hud-combo.on { display: block; }
+    .hud-combo.on { display: none; } /* pas de texte combo pour l’instant */
 
     /* Petits écrans (iPhone SE / < 680px) : compact sans coller les CTA */
     @media (max-height: 680px) {
@@ -5978,6 +6023,13 @@
     .shop2 .s2-ico img, .shop2 .s2-ico svg { width: 48px; height: 48px; object-fit: contain; display: block; }
     .shop2 .s2-ico--photo img { width: 100%; height: 100%; object-fit: cover; }
     .shop2 .s2-card.locked .s2-ico--photo img { filter: saturate(0.6) brightness(0.8); }
+    .shop2 .s2-ico--mystery { overflow: hidden; position: relative; }
+    .shop2 .s2-card.locked .s2-ico--mystery img { filter: blur(9px) brightness(0.75) saturate(0.4); transform: scale(1.25); }
+    .shop2 .s2-card.locked .s2-ico--mystery::after {
+      content: "?"; position: absolute; inset: 0; display: grid; place-items: center;
+      font: 800 26px Orbitron, Sora, sans-serif; color: rgba(255,255,255,0.85);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    }
     .shop2 .s2-body { min-width: 0; }
     .shop2 .s2-body h3 {
       margin: 0 0 2px;
@@ -6051,16 +6103,59 @@
     .shop2 .s2-promo {
       display: none;
       margin-top: 6px;
-      padding: 4px 8px;
-      font-family: var(--font-arcade);
       font-size: 12px;
+      font-weight: 700;
+      color: var(--white);
+      width: fit-content;
+      cursor: pointer;
+    }
+    .s2-code {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 3px 8px;
+      font-family: var(--font-arcade);
       font-weight: 800;
       letter-spacing: 0.2em;
       color: var(--accent);
       background: rgba(255, 229, 102, 0.1);
-      border: 1px dashed rgba(255, 229, 102, 0.5);
-      border-radius: 8px;
-      width: fit-content;
+      border: 1px dashed rgba(255, 229, 102, 0.6);
+      border-radius: 6px;
+    }
+    .promo-pop {
+      position: fixed; inset: 0; z-index: 60;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(2, 6, 14, 0.72);
+      padding: 20px;
+    }
+    .promo-pop.hidden { display: none; }
+    .promo-pop__card {
+      width: min(360px, 100%);
+      padding: 22px 20px 18px;
+      text-align: center;
+      background: linear-gradient(180deg, #121c2e, #0a111e);
+      border: 1px solid rgba(255, 229, 102, 0.35);
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 30px rgba(255, 229, 102, 0.12);
+      color: var(--white);
+    }
+    .promo-pop__card h3 { margin: 0 0 6px; font-family: var(--font-arcade); font-size: 18px; letter-spacing: 0.06em; }
+    .promo-pop__card p { margin: 0 0 12px; font-size: 14px; color: rgba(238,242,248,0.85); }
+    .promo-pop__code {
+      display: inline-block; margin: 0 0 6px; padding: 10px 18px;
+      font-family: var(--font-arcade); font-size: 22px; font-weight: 800; letter-spacing: 0.25em;
+      color: var(--accent); background: rgba(255, 229, 102, 0.1);
+      border: 2px dashed rgba(255, 229, 102, 0.7); border-radius: 10px; cursor: pointer;
+    }
+    .promo-pop__hint { display: block; min-height: 18px; margin-bottom: 12px; font-size: 12px; color: rgba(238,242,248,0.6); }
+    .promo-pop__go {
+      display: block; padding: 12px; margin-bottom: 8px; border-radius: 12px;
+      font-weight: 800; text-decoration: none; color: #0a0f18;
+      background: linear-gradient(180deg, #ffe566, #f5c63c);
+    }
+    .promo-pop__close {
+      width: 100%; padding: 10px; border-radius: 12px; cursor: pointer;
+      font: inherit; font-weight: 700; color: var(--white);
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
     }
     .shop2 .s2-default-ico {
       width: 34px;
@@ -6205,6 +6300,7 @@ on</button>
 
     <div id="start-screen" class="overlay">
       <div class="amb-particles" id="amb-particles" aria-hidden="true"></div>
+      <div class="home-floaters" aria-hidden="true"></div>
       <div class="home" id="home">
         <header class="home-brand">
           <p class="brand-tag">92 · Île-de-France</p>
@@ -6363,7 +6459,7 @@ on</button>
             <span class="s2-body">
               <h3>T-shirt Physique</h3>
               <p>Débloque un code promo pour l’acheter en vrai.</p>
-              <span class="s2-promo" id="merch-promo">RUSH92</span>
+              <span class="s2-promo" id="merch-promo" role="link" tabindex="0" title="Voir le code promo">Code promo Black Friday : <b class="s2-code">RUSH92</b></span>
             </span>
             <span class="s2-side">
               <span class="s2-price"><img src="assets/camembert.webp" alt="" draggable="false" width="26" height="26" /><span>150</span></span>
@@ -6381,7 +6477,29 @@ on</button>
               <span class="s2-status">Acheter</span>
             </span>
           </button>
+          <button class="s2-card s2-acc" type="button" data-acc="beanie" id="acc-beanie">
+            <span class="s2-ico s2-ico--photo s2-ico--mystery"><img src="assets/shop-bonnet-chds.webp" alt="Accessoire mystère" loading="lazy" decoding="async" draggable="false" width="640" height="640" /></span>
+            <span class="s2-body">
+              <h3 id="acc-beanie-title">Accessoire mystère</h3>
+              <p id="acc-beanie-desc">Se porte en plus de ton skin. Surprise à l’achat.</p>
+            </span>
+            <span class="s2-side">
+              <span class="s2-price"><img src="assets/camembert.webp" alt="" draggable="false" width="26" height="26" /><span>300</span></span>
+              <span class="s2-status">Débloquer</span>
+            </span>
+          </button>
         </div>
+      </div>
+    </div>
+
+    <div id="promo-pop" class="promo-pop hidden" role="dialog" aria-modal="true" aria-labelledby="promo-pop-title">
+      <div class="promo-pop__card">
+        <h3 id="promo-pop-title">T-shirt débloqué !</h3>
+        <p>Code promo Black Friday :</p>
+        <button class="promo-pop__code" id="promo-pop-code" type="button" title="Copier le code">RUSH92</button>
+        <span class="promo-pop__hint" id="promo-pop-hint">Clique sur le code pour le copier</span>
+        <a class="promo-pop__go" href="https://coldvsn.com/shop" target="_blank" rel="noopener">Acheter le t-shirt</a>
+        <button class="promo-pop__close" id="promo-pop-close" type="button">Fermer</button>
       </div>
     </div>
 
@@ -6597,19 +6715,19 @@ on</button>
   const GAME_SPEED = 1; // vitesse globale du jeu
   const WINTER_AT_X = 700 * PX_PER_METER; // neige vers ~700 m
   const SEINE_START_X = 775 * PX_PER_METER; // fondu neige → quais
-  const STORAGE_KEY = "hds92_best_v4";
+  const STORAGE_KEY = "hds92_best_v5";
   const CATCH_KEY = "hds92_police_catches";
   const DEATH_KEY = "hds92_deaths";
   const PWA_TIP_KEY = "hds92_pwa_tip_v2";
   const SOUND_TIP_KEY = "hds92_sound_tip_v1";
   const META_KEY = "hds92_meta_v1";
   const ADMIN_KEY = "hds92_admin_v1";
-  const PSEUDO_KEY = "hds92_pseudo_v4"; // reset global saison 4 (Supabase)
-  const BOARD_KEY = "hds92_board_v4";
+  const PSEUDO_KEY = "hds92_pseudo_v5"; // reset global saison 5 (sortie publique)
+  const BOARD_KEY = "hds92_board_v5";
   const DEVICE_KEY = "hds92_device_v1"; // 1 téléphone = 1 id (conservé entre saisons)
   const BOARD_API = "/api/leaderboard";
   const BOARD_MAX = 40;
-  const BOARD_SEASON = 4;
+  const BOARD_SEASON = 5;
   const ADMIN_PIN = "4889";
   let adminMode = false;
   try { adminMode = localStorage.getItem(ADMIN_KEY) === "1"; } catch (_) {}
@@ -6629,6 +6747,8 @@ on</button>
     jetpack: { price: 20, label: "Jetpack", uses: 2, consumable: true },
     teeFront: { price: 150, label: "T-shirt Physique", skin: true },
     teeBack: { price: 16, label: "T-shirt Dos", skin: true },
+    // Accessoire caché (2× le plus cher) — se porte en plus du skin
+    beanie: { price: 300, label: "Bonnet CHDS", accessory: true },
   };
   /** Charges engagées pour la partie en cours (consommées à la mort / victoire) */
   let runJetActive = false;
@@ -8600,7 +8720,20 @@ on</button>
       else loadJumpBuffer().then(fire);
     }
 
-    function applyProgress(meters, instant) {
+    // Joueur immobile ≥ 3 s : musique −5 dB (fondu doux), remonte dès qu’il repart
+    const IDLE_DUCK_GAIN = dbToGain(-5);
+    let idleDuck = false;
+    let lastProgressMeters = 0;
+    function setIdleDuck(on) {
+      on = !!on;
+      if (on === idleDuck) return;
+      idleDuck = on;
+      if (!graphReady || tapeActive) return;
+      lastProgressApplyT = 0;
+      applyProgress(lastProgressMeters, false, on ? 0.7 : 0.25);
+    }
+    function applyProgress(meters, instant, tauOverride) {
+      lastProgressMeters = meters;
       if (!graphReady || tapeActive) return;
       // Mobile : throttle les setTarget (évite le stutter audio du scheduler)
       if (!instant && mobileAudio()) {
@@ -8616,7 +8749,7 @@ on</button>
       // Cutoff en log : 700 Hz → 20 kHz (plein spectre)
       const freq = LP_MIN * Math.pow(LP_MAX / LP_MIN, eased);
       // Beat + acap au même niveau : ~-8.5 dB → ~-5.5 dB
-      const vol = MUSIC_VOL_MIN + (MUSIC_VOL_MAX - MUSIC_VOL_MIN) * eased;
+      const vol = (MUSIC_VOL_MIN + (MUSIC_VOL_MAX - MUSIC_VOL_MIN) * eased) * (idleDuck ? IDLE_DUCK_GAIN : 1);
       const q = 1.35 - eased * 0.7;
       const now = ac.currentTime;
 
@@ -8629,8 +8762,9 @@ on</button>
         const tau = mobileAudio() ? 0.22 : 0.1;
         acapFilter.frequency.setTargetAtTime(freq, now, tau);
         acapFilter.Q.setTargetAtTime(q, now, tau + 0.02);
-        acapGain.gain.setTargetAtTime(vol, now, tau + 0.04);
-        if (beatGain) beatGain.gain.setTargetAtTime(vol, now, tau + 0.04);
+        const gTau = tauOverride || tau + 0.04;
+        acapGain.gain.setTargetAtTime(vol, now, gTau);
+        if (beatGain) beatGain.gain.setTargetAtTime(vol, now, gTau);
       }
     }
 
@@ -9380,6 +9514,7 @@ on</button>
       isMusicPlaying() { return !!(musicAllowed && musicStarted && !tapeActive); },
       /** Appelé chaque frame : ouvre le lowpass + volume acap selon la distance */
       setProgress(meters) { applyProgress(meters, false); },
+      setIdleDuck,
       tickSync() { keepSync(); },
       updateRunMusic,
       setIntroFade,
@@ -10004,6 +10139,7 @@ on</button>
   const BOARD_POLL_MS = 8000;
   let boardPollDelay = BOARD_POLL_MS;
   let boardOffline = false; // dernière requête classement en échec
+  let boardLoadedOnce = false; // au moins une réponse serveur reçue
 
   function pruneBoardRises() {
     const now = Date.now();
@@ -10131,7 +10267,7 @@ on</button>
     const list = boardCache.slice(0, 10);
     if (!list.length) {
       node.innerHTML = "<li><span class=\"empty\">" +
-        (boardOffline ? "Classement indisponible — réessaie plus tard" : "Aucun score pour l’instant") +
+        (boardPollBusy && !boardLoadedOnce ? "Chargement du classement…" : boardOffline ? "Classement indisponible — réessaie plus tard" : "Aucun score pour l’instant") +
         "</span></li>";
       return;
     }
@@ -10193,9 +10329,11 @@ on</button>
       const hadRises = boardRiseUntil.size;
       boardOffline = false;
       boardPollDelay = BOARD_POLL_MS;
+      const firstLoad = !boardLoadedOnce;
+      boardLoadedOnce = true;
       saveBoardLocal(boardFromServer(data.scores));
       pruneBoardRises();
-      if (before !== sig() || boardClimbFlash.size || wasOffline || hadRises !== boardRiseUntil.size) {
+      if (firstLoad || before !== sig() || boardClimbFlash.size || wasOffline || hadRises !== boardRiseUntil.size) {
         refreshBoardUI();
       }
     } catch (_) {
@@ -10203,7 +10341,7 @@ on</button>
       const wasOffline = boardOffline;
       boardOffline = true;
       boardPollDelay = Math.min(60000, boardPollDelay * 2);
-      if (!wasOffline && !boardCache.length) refreshBoardUI();
+      if (!boardCache.length) refreshBoardUI();
     } finally {
       boardPollBusy = false;
     }
@@ -10505,6 +10643,11 @@ on</button>
     try {
       localStorage.removeItem("hds92_pseudo_v1");
       localStorage.removeItem("hds92_board_v1");
+      for (const v of [2, 3, 4]) {
+        localStorage.removeItem("hds92_pseudo_v" + v);
+        localStorage.removeItem("hds92_board_v" + v);
+        localStorage.removeItem("hds92_best_v" + v);
+      }
     } catch (_) {}
     playerPseudo = loadPseudo();
     if (el.pseudoInput) {
@@ -10575,8 +10718,9 @@ on</button>
       bank: 0,
       jetUses: 0,
       shoeUses: 0,
-      owned: { shoes: false, jetpack: false, teeFront: false, teeBack: false },
+      owned: { shoes: false, jetpack: false, teeFront: false, teeBack: false, beanie: false },
       skin: "default",
+      hat: false,
     };
   }
 
@@ -10605,7 +10749,9 @@ on</button>
           jetpack: ownedJet || jetUses > 0,
           teeFront: !!o.owned?.teeFront || hadLegacyTee,
           teeBack: !!o.owned?.teeBack,
+          beanie: !!o.owned?.beanie,
         },
+        hat: !!o.owned?.beanie && o.hat !== false,
         skin: skin === "teeFront" && !(!!o.owned?.teeFront || hadLegacyTee)
           ? "default"
           : (skin === "teeBack" && !o.owned?.teeBack ? "default" : skin),
@@ -10635,6 +10781,20 @@ on</button>
   // Planches de sprites fournies (8 cases de 336 px, pieds en bas au centre)
   const heroSprImg = new Image();
   heroSprImg.src = "assets/hero-sprites.webp?v=4";
+  // Bonnet CHDS : calque transparent aligné case par case sur la planche du héros
+  const hatSprImg = new Image();
+  hatSprImg.src = "assets/hat-chds-sprites.webp?v=2";
+  // Skins t-shirt : même planche, torse habillé (Physique = logo devant, Dos = logo dans le dos)
+  const heroTeeImgs = {};
+  function heroSheetFor(skin) {
+    if (skin !== "teeFront" && skin !== "teeBack") return heroSprImg;
+    let img = heroTeeImgs[skin];
+    if (!img) {
+      img = heroTeeImgs[skin] = new Image();
+      img.src = skin === "teeFront" ? "assets/hero-sprites-tee-front.webp" : "assets/hero-sprites-tee-back.webp";
+    }
+    return sprReady(img) ? img : heroSprImg;
+  }
   const lSprImg = new Image();
   lSprImg.src = "assets/l-sprites.webp?v=4";
   const SPR_CELL = 336;
@@ -10891,6 +11051,9 @@ on</button>
 
   let meta = loadMeta();
   const loadout = { shoes: true, jetpack: true };
+  // Précharge les planches du skin / bonnet possédés (pas de torse nu au 1er frame)
+  if (meta.owned.teeFront) heroSheetFor("teeFront");
+  if (meta.owned.teeBack) heroSheetFor("teeBack");
 
   function hasShoes() {
     return shoeUsesLeft() > 0 && !!loadout.shoes;
@@ -11018,7 +11181,8 @@ on</button>
     if (meta.owned[itemId]) return false;
     meta.bank -= def.price;
     meta.owned[itemId] = true;
-    if (def.skin) meta.skin = itemId;
+    if (def.accessory) meta.hat = true;
+    else if (def.skin) meta.skin = itemId;
     else loadout[itemId] = true;
     saveMeta(meta);
     refreshShopUI();
@@ -11073,7 +11237,21 @@ on</button>
       }
     });
     const skin = activeSkin();
-    document.querySelectorAll(".s2-card").forEach((card) => {
+    const accCard = document.getElementById("acc-beanie");
+    if (accCard) {
+      const owned = !!meta.owned.beanie;
+      const worn = owned && !!meta.hat;
+      accCard.classList.toggle("locked", !owned);
+      accCard.classList.toggle("selected", worn);
+      accCard.classList.toggle("poor", !owned && meta.bank < SHOP.beanie.price);
+      const t = document.getElementById("acc-beanie-title");
+      const d = document.getElementById("acc-beanie-desc");
+      if (t) t.textContent = owned ? "Bonnet CHDS" : "Accessoire mystère";
+      if (d) d.textContent = owned ? "Bonnet noir CHDS, avec n’importe quel skin." : "Se porte en plus de ton skin. Surprise à l’achat.";
+      const st = accCard.querySelector(".s2-status");
+      if (st) st.textContent = !owned ? (meta.bank < SHOP.beanie.price ? "Pas assez" : "Débloquer") : (worn ? "Porté · retirer" : "Porter");
+    }
+    document.querySelectorAll(".s2-card:not(.s2-acc)").forEach((card) => {
       const id = normalizeSkin(card.getAttribute("data-skin") || "default");
       const owned = ownsSkin(id);
       const selected = skin === id;
@@ -11134,18 +11312,43 @@ on</button>
         // Si l'achat a fonctionné et que c'est le t-shirt, on affiche le code promo
         if (s === "teeFront") {
           const promoEl = document.getElementById("merch-promo");
-          if (promoEl) {
-            promoEl.style.display = "block";
-            // Optionnel : on peut changer le texte pour "Équiper"
-            const statusEl = document.querySelector("#skin-tee-front .skin-status");
-            if (statusEl) statusEl.textContent = "Sélectionner";
-          }
+          if (promoEl) promoEl.style.display = "block";
+          openPromoPop();
         }
       }
       return;
     }
     selectSkin(s);
   }
+
+  function openPromoPop() {
+    const pop = document.getElementById("promo-pop");
+    if (!pop) return;
+    const hint = document.getElementById("promo-pop-hint");
+    if (hint) hint.textContent = "Clique sur le code pour le copier";
+    pop.classList.remove("hidden");
+  }
+  (function initPromoPop() {
+    const pop = document.getElementById("promo-pop");
+    if (!pop) return;
+    const close = () => pop.classList.add("hidden");
+    document.getElementById("promo-pop-close")?.addEventListener("click", close);
+    pop.addEventListener("click", (e) => { if (e.target === pop) close(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !pop.classList.contains("hidden")) { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+    }, true);
+    document.getElementById("promo-pop-code")?.addEventListener("click", () => {
+      const hint = document.getElementById("promo-pop-hint");
+      const done = () => { if (hint) hint.textContent = "Code copié ✓"; };
+      try { navigator.clipboard.writeText("RUSH92").then(done, () => {}); } catch (_) {}
+    });
+    const promo = document.getElementById("merch-promo");
+    if (promo) {
+      const open = (e) => { e.stopPropagation(); e.preventDefault(); openPromoPop(); };
+      promo.addEventListener("click", open);
+      promo.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+    }
+  })();
 
   function openShop() {
     if ((meta.gamesPlayed | 0) < 1) return;
@@ -11222,9 +11425,11 @@ on</button>
   function burst(x, y, opts) {
     const n = opts.n || 8;
     for (let i = 0; i < n; i++) {
+      // arc : [début, fin] en radians (ex. demi-cercle sous les pieds)
+      const a0 = opts.arc ? opts.arc[0] : 0, a1 = opts.arc ? opts.arc[1] : Math.PI * 2;
       const ang = opts.ring
-        ? (Math.PI * 2 * i) / n
-        : Math.random() * Math.PI * 2;
+        ? a0 + ((a1 - a0) * (opts.arc ? i / Math.max(1, n - 1) : i / n))
+        : a0 + Math.random() * (a1 - a0);
       const sp = opts.speed || (70 + Math.random() * 150);
 
       const p = getFreeParticle(); // Recyclage !
@@ -11241,8 +11446,9 @@ on</button>
     }
   }
 
-  function addShockwave(x, y, color) {
-    shockwaves.push({ x, y, r: 4, maxR: 45, life: 0.3, color });
+  function addShockwave(x, y, color, opts) {
+    const o = opts || {};
+    shockwaves.push({ x, y, r: 4, maxR: o.maxR || 45, life: 0.3, color, half: !!o.half });
   }
 
   function dust(x, y) {
@@ -11569,7 +11775,13 @@ on</button>
       ctx.lineWidth = 2;
       ctx.globalAlpha = a * 0.8;
       ctx.beginPath();
-      ctx.arc(sx(s.x), sy(s.y), s.r, 0, Math.PI * 2);
+      if (s.half) {
+        // Demi-onde aplatie sous les pieds (appui en l’air)
+        ctx.lineWidth = 2.5 * a + 0.5;
+        ctx.ellipse(sx(s.x), sy(s.y), s.r, s.r * 0.38, 0, 0, Math.PI);
+      } else {
+        ctx.arc(sx(s.x), sy(s.y), s.r, 0, Math.PI * 2);
+      }
       ctx.stroke();
     }
     ctx.lineWidth = 1;
@@ -11600,6 +11812,60 @@ on</button>
   }
 
   /** Lignes de vitesse plein écran — « ça va vite » après stomp */
+  /* Boost stomp : silhouettes fantômes + traînées effilées qui suivent la trajectoire réelle */
+  const stompHist = [];
+  const ghostSheets = new WeakMap();
+  function ghostSheet(img) {
+    let c = ghostSheets.get(img);
+    if (c) return c;
+    c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "rgba(120,205,255,0.78)";
+    g.fillRect(0, 0, c.width, c.height);
+    ghostSheets.set(img, c);
+    return c;
+  }
+  function drawStompGhosts() {
+    const amt = state === "play" ? stompBoostAmt() : 0;
+    stompHist.unshift({ x: player.x, y: player.y, f: player.facing || 1, cell: player._cell | 0, lift: player._lift2 || 0 });
+    if (stompHist.length > 16) stompHist.length = 16;
+    if (amt <= 0.02 || stompHist.length < 4) return;
+    ctx.save();
+    // Traînées : 3 rubans effilés (épaules / taille / genoux) le long du chemin parcouru
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    const rows = [[0.3, "255,229,102"], [0.52, "150,215,255"], [0.74, "150,215,255"]];
+    for (const [hy, rgb] of rows) {
+      for (let i = 1; i < stompHist.length; i++) {
+        const a = stompHist[i - 1], b = stompHist[i];
+        const k = 1 - i / stompHist.length;
+        ctx.strokeStyle = "rgba(" + rgb + "," + (0.42 * amt * k * k).toFixed(3) + ")";
+        ctx.lineWidth = 0.6 + 3.4 * k * amt;
+        ctx.beginPath();
+        ctx.moveTo(sx(a.x + player.w * 0.5 - a.f * 10), sy(a.y + player.h * hy));
+        ctx.lineTo(sx(b.x + player.w * 0.5 - b.f * 10), sy(b.y + player.h * hy));
+        ctx.stroke();
+      }
+    }
+    // Silhouettes fantômes (3 copies de plus en plus transparentes)
+    ctx.globalCompositeOperation = "source-over";
+    const sheet = player._sheet;
+    if (sheet && sprReady(sheet) && !player.onScooter) {
+      const gs = ghostSheet(sheet);
+      const picks = [[4, 0.34], [8, 0.2], [12, 0.1]];
+      for (const [idx, al] of picks) {
+        const h = stompHist[idx];
+        if (!h) continue;
+        ctx.globalAlpha = al * amt;
+        drawSpriteCell(gs, h.cell, Math.floor(sx(h.x)) + player.w * 0.5, Math.floor(sy(h.y)) + player.h + 1 - h.lift, h.f);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawStompBoostFx() {
     const amt = stompBoostAmt();
     if (amt <= 0.01 || state !== "play") return;
@@ -11609,32 +11875,16 @@ on</button>
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
 
-    // Traînées derrière le perso (monde → écran)
-    for (let i = 0; i < 10; i++) {
-      const k = i / 10;
-      const len = (55 + k * 90) * amt;
-      const yOff = (i - 4.5) * 7 + Math.sin(time * 28 + i) * 3;
-      const x0 = px - face * (18 + k * 10);
-      const x1 = x0 - face * len;
-      ctx.strokeStyle = i % 3 === 0
-        ? "rgba(255,229,102," + (0.22 * amt).toFixed(3) + ")"
-        : "rgba(180,220,255," + (0.16 * amt).toFixed(3) + ")";
-      ctx.lineWidth = 1.2 + (1 - k) * 1.8;
-      ctx.beginPath();
-      ctx.moveTo(x0, py + yOff);
-      ctx.lineTo(x1, py + yOff + face * 2);
-      ctx.stroke();
-    }
-
-    // Stries latérales plein cadre (sens opposé à la course)
-    for (let i = 0; i < 16; i++) {
+    // Stries latérales plein cadre (sens opposé à la course) — discrètes
+    for (let i = 0; i < 8; i++) {
       const y = ((i * 47 + time * 420 * amt) % (H + 40)) - 20;
       const len = 50 + (Math.sin(time * 18 + i * 1.7) * 0.5 + 0.5) * 140 * amt;
       const xBase = face > 0
         ? W * 0.08 + (i % 4) * 28
         : W * 0.92 - (i % 4) * 28;
-      ctx.strokeStyle = "rgba(255,255,255," + (0.07 + 0.1 * amt).toFixed(3) + ")";
-      ctx.lineWidth = 1 + (i % 3 === 0 ? 1.5 : 0);
+      ctx.strokeStyle = "rgba(255,255,255," + (0.04 + 0.06 * amt).toFixed(3) + ")";
+      ctx.lineWidth = 1;
+      ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(xBase, y);
       ctx.lineTo(xBase + face * len, y);
@@ -11899,7 +12149,8 @@ on</button>
    * null | { phase, t, boss, hitN }
    */
   let cine = null;
-  let bossCleared = false; // mur abattu : course libre jusqu’à l’arrivée
+  let bossCleared = false;
+  let idleMusicT = 0; // secondes sans bouger (baisse musique) // mur abattu : course libre jusqu’à l’arrivée
 
   /**
    * Intro cinématique (état `intro_cinematic`) avant PLAY :
@@ -11907,10 +12158,16 @@ on</button>
    * Pas de ctx.scale < 1 (sinon cadre vide autour du jeu).
    */
   const INTRO_SPAWN_X = 100;
-  const INTRO_DRONE_DUR = 2.45;
-  const INTRO_ZOOM_START = 0.52;
+  const INTRO_DRONE_DUR = 2.35;
+  const INTRO_ZOOM_START = 1.14; // léger plan serré → recule jusqu’au cadrage jeu
+  const INTRO_RUN_FROM = -330;   // départ du perso, hors champ à gauche
+  const INTRO_RUN_DUR = 1.85;    // arrivée en courant puis freinage
+  const INTRO_CAM_X0 = -170;     // caméra de départ (sol visible à gauche du spawn)
+  const INTRO_GROUND_Y0 = 404;   // sol un peu plus haut à l’écran au début (on voit le sol)
   let introCine = null;
   let spawnNoBlinkT = 0;
+  let introRunPrevX = 0;
+  let introDustT = 0;
 
   function isIntroCam() {
     return state === "intro_cinematic" && !!introCine;
@@ -11969,16 +12226,11 @@ on</button>
    */
   function applyIntroDroneCamera(z, u) {
     const endCamX = introPlayCamX();
-    const endCamY = 0;
-    const focusX = INTRO_SPAWN_X + player.w * 0.5;
-    const focusY = GROUND_Y - player.h * 0.55;
-    const z0 = INTRO_ZOOM_START;
-    // Départ : large fenêtre monde centrée un peu devant le perso + ciel
-    const startCamX = focusX - (W * 0.42) / z0;
-    const startCamY = focusY - (H * 0.40) / z0;
+    // Travelling latéral doux + ligne de sol qui descend jusqu’à sa place de jeu
     renderZoom = z;
-    camX = startCamX + (endCamX - startCamX) * u;
-    camY = startCamY + (endCamY - startCamY) * u;
+    camX = INTRO_CAM_X0 + (endCamX - INTRO_CAM_X0) * u;
+    const groundScreenY = INTRO_GROUND_Y0 + (GROUND_Y - INTRO_GROUND_Y0) * u;
+    camY = GROUND_Y - groundScreenY / z;
     if (introCine) introCine.zoom = z;
     /* Snap seulement en fin réelle de progress (pas dès que easeOutQuint ≈ 1) */
     if (u >= 0.999) snapIntroToPlayFrame();
@@ -11992,17 +12244,18 @@ on</button>
       dur: INTRO_DRONE_DUR,
       zoom: INTRO_ZOOM_START,
     };
-    player.x = INTRO_SPAWN_X;
+    player.x = INTRO_RUN_FROM;
     player.y = GROUND_Y - player.h;
     player.vx = 0;
     player.vy = 0;
     player.facing = 1;
-    player.moving = false;
+    player.moving = true;
     player.onGround = true;
     player.runFrame = 0;
     player.runTimer = 0;
     player.runPhase = 0;
     player.invuln = 0;
+    introRunPrevX = INTRO_RUN_FROM;
     spawnNoBlinkT = 3.2;
     threatZoom = 1;
     applyIntroDroneCamera(INTRO_ZOOM_START, 0);
@@ -12048,20 +12301,49 @@ on</button>
     ic.t += dt;
     ic.phaseT += dt;
 
-    player.x = INTRO_SPAWN_X;
+    // Arrivée en courant : vitesse ~390 px/s qui retombe en freinage jusqu’au spawn
+    const ru = Math.min(1, ic.t / INTRO_RUN_DUR);
+    const runF = ru * (1.5 - 0.5 * ru) / 1.0;
+    const prevX = introRunPrevX;
+    player.x = ic.phase === "drone" && ru < 1
+      ? INTRO_RUN_FROM + (INTRO_SPAWN_X - INTRO_RUN_FROM) * Math.min(1, runF)
+      : INTRO_SPAWN_X;
+    const spd = dt > 0 ? (player.x - prevX) / dt : 0;
+    introRunPrevX = player.x;
     player.y = GROUND_Y - player.h;
-    player.vx = 0;
     player.vy = 0;
     player.facing = 1;
     player.onGround = true;
-    player.moving = false;
     player.jetting = false;
+    const running = ic.phase === "drone" && ru < 1 && spd > 20;
+    player.moving = running;
+    player.vx = running ? spd : 0;
+    if (running) {
+      if (advanceRunPhase(player, (spd / 250) * dt * 14)) {
+        try { AudioFX.footstep(Math.min(1, spd / 330)); } catch (_) {}
+      }
+      introDustT += dt;
+      if (introDustT > 0.07) {
+        introDustT = 0;
+        dust(player.x + player.w / 2 - 5, player.y + player.h);
+      }
+    } else if (ic.phase === "drone" && !ic.stopped && ru >= 1) {
+      // Freinage : petit nuage de poussière à l’arrêt
+      ic.stopped = true;
+      for (let k = 0; k < 6; k++) dust(player.x + player.w / 2 + 6 + k * 2, player.y + player.h);
+      player.runPhase = 0;
+      player.runFrame = 0;
+    }
 
     if (ic.phase === "drone") {
       const raw = Math.min(1, ic.t / ic.dur);
       const u = smootherstep(raw);
-      const z = INTRO_ZOOM_START + (1 - INTRO_ZOOM_START) * easeOutQuint(u);
+      const z = INTRO_ZOOM_START + (1 - INTRO_ZOOM_START) * u;
       applyIntroDroneCamera(z, u);
+      if (raw < 1) {
+        // le snap de fin de caméra ne doit pas téléporter le perso pendant sa course
+        player.x = ru < 1 ? player.x : INTRO_SPAWN_X;
+      }
       if (raw >= 1) {
         snapIntroToPlayFrame();
         ic.phase = "await";
@@ -12310,7 +12592,8 @@ on</button>
     const TRAP_W = Math.round(CHAR_W * 1.15); // ~1 perso — assez pour tomber, plus un gouffre
     const FINISH_AT = FINISH_METERS * M;
     const groundSegs = [
-      [0, 52 * M],
+      // Démarre bien avant 0 : l’intro filme le perso qui arrive en courant depuis la gauche
+      [-900, 52 * M + 900],
       [52 * M + 120, 38 * M],
       [1740 + 125, 48 * M],
       [2729 + 130, 36 * M],
@@ -13360,7 +13643,6 @@ on</button>
     const my = player.y + player.h;
     AudioFX.dodge();
     addTrauma(0.16);
-    floatText(mx, o.y - 8, "STOMP", { color: C.accent, size: 14, life: 0.85 });
     addShockwave(mx, my, C.white);
     burst(mx, my, {
       n: 10, speed: 90, up: -50, life: 0.32, gravity: 200,
@@ -13384,9 +13666,6 @@ on</button>
     }
     if (stompCombo >= 2) {
       camCount += 1;
-      floatText(player.x + player.w * 0.5, player.y - 26, "COMBO ×" + stompCombo + " (+1 ●)", {
-        color: "#3dff9a", size: 15, life: 0.95
-      });
       if (el.cam) {
         el.cam.textContent = String(camCount);
         bumpEl(el.cam);
@@ -13499,10 +13778,10 @@ on</button>
         player.spinT = 0.52;
         player.spinAng = 0;
       }
-      addShockwave(midX, botY - 4, C.blue);
-      burst(midX, botY - 4, {
-        n: 16, ring: true, speed: 180, life: 0.4, gravity: 30,
-        color: C.blue, size: 3, glow: true,
+      addShockwave(midX, botY - 2, C.blue, { maxR: 30, half: true });
+      burst(midX, botY - 2, {
+        n: 9, ring: true, arc: [0.15, Math.PI - 0.15], speed: 120, life: 0.32, gravity: 30,
+        color: C.blue, size: 2, glow: true,
       });
       burst(midX, player.y + player.h / 2, {
         n: 8, speed: 90, up: -70, life: 0.35, color: C.white, size: 2, glow: true,
@@ -13945,7 +14224,9 @@ on</button>
         }
         if (c.egg) {
           player.heavyChain = true;
-          player.chainMsgT = 5.5;
+          player.chainMsgT = 0;
+          screenText("CHAÎNE TROP LOURDE", { color: "#ffd45c", size: 40, y: H * 0.28, life: 2.4 });
+          screenText("jetpack bloqué", { color: "#f4f8fc", size: 24, y: H * 0.28, life: 2.4 });
           player.jetting = false;
           AudioFX.collect();
           AudioFX.power();
@@ -13956,14 +14237,10 @@ on</button>
           continue;
         }
         if (c.routeOrb) {
-          player.routeOrbT = 3.2;
           AudioFX.collect();
           AudioFX.power();
           addTrauma(0.14);
           flashScreen("rgba(244,248,252,0.75)");
-          floatText(c.x + c.w * 0.5, cy - 8, "PRIS !", {
-            color: "#f4f8fc", size: 16, life: 1.0,
-          });
           addShockwave(c.x + c.w * 0.5, cy + c.h * 0.5, "#ffffff");
           burst(c.x + c.w * 0.5, cy + c.h * 0.5, {
             n: 22, ring: true, speed: 130, life: 0.55, gravity: 50,
@@ -16093,21 +16370,28 @@ on</button>
    */
   const billboardImg = new Image();
   billboardImg.decoding = "async";
-  billboardImg.src = "assets/billboard-1.webp";
+  billboardImg.src = "assets/billboard-1.webp?v=2";
+  const bbTempsImg = new Image(); bbTempsImg.decoding = "async"; bbTempsImg.src = "assets/billboard-temps.webp";
+  const bbFlawlessImg = new Image(); bbFlawlessImg.decoding = "async"; bbFlawlessImg.src = "assets/billboard-flawless.webp";
+  // flip : structure retournée (pylône / projecteurs en miroir), affiche à l’endroit
   const BILLBOARDS = [
-    { sx: 800, w: 300, deck: 172, glow: 1 },   // départ, La Défense de nuit
-    { sx: 1980, w: 290, deck: 170, glow: 1 },  // ~400 m
-    { sx: 5330, w: 290, deck: 118, glow: 0.4 }, // Paris, avant l’arrivée
+    { sx: 800, w: 300, deck: 140, glow: 1 },   // départ, La Défense de nuit
+    { sx: 1980, w: 290, deck: 138, glow: 1 },  // ~400 m
+    { sx: 3290, w: 190, deck: 136, glow: 0.9, img: bbTempsImg, flip: true },   // ~600 m
+    { sx: 5330, w: 290, deck: 112, glow: 0.4 }, // Paris, avant l’arrivée
+    { sx: 6900, w: 196, deck: 170, glow: 0.8, img: bbFlawlessImg, flip: true }, // ligne d’arrivée
   ];
   // Repères dans l’image (fractions) : plateforme, pylône, projecteurs
   const BB_DECK = 0.72, BB_POLE_X = 0.543, BB_POLE_W = 0.058;
   const BB_LAMPS = [[0.294, 0.035], [0.497, 0.075], [0.683, 0.11], [0.854, 0.145]];
 
   function drawBillboards(off, bottom, z) {
-    if (!(billboardImg.complete && billboardImg.naturalWidth > 0)) return;
-    const ratio = billboardImg.naturalHeight / billboardImg.naturalWidth;
     for (let i = 0; i < BILLBOARDS.length; i++) {
       const b = BILLBOARDS[i];
+      const img = b.img || billboardImg;
+      if (!(img.complete && img.naturalWidth > 0)) continue;
+      const ratio = img.naturalHeight / img.naturalWidth;
+      const fx = (v) => (b.flip ? 1 - v : v);
       const w = b.w * z, h = w * ratio;
       const left = (b.sx - off) * z - w * 0.5;
       if (left > W || left + w < 0) continue;
@@ -16115,7 +16399,7 @@ on</button>
       // Pylône prolongé jusqu’au sol (caché en partie par les immeubles)
       const imgBottom = top + h;
       if (imgBottom < bottom) {
-        const px = left + BB_POLE_X * w, pw = BB_POLE_W * w;
+        const px = left + fx(BB_POLE_X) * w, pw = BB_POLE_W * w;
         const g = ctx.createLinearGradient(px - pw / 2, 0, px + pw / 2, 0);
         g.addColorStop(0, "#2b2a30");
         g.addColorStop(0.45, "#6d6a72");
@@ -16123,7 +16407,7 @@ on</button>
         ctx.fillStyle = g;
         ctx.fillRect(px - pw / 2, imgBottom - 2, pw, bottom - imgBottom + 2);
       }
-      ctx.drawImage(billboardImg, left, top, w, h);
+      ctx.drawImage(img, left, top, w, h);
       if (b.glow > 0) {
         // Projecteurs : halo + nappe de lumière sur l’affiche, léger grésillement
         ctx.save();
@@ -16131,8 +16415,8 @@ on</button>
         for (let l = 0; l < BB_LAMPS.length; l++) {
           const fl = l === 2 && Math.sin(time * 23 + i) > 0.93 ? 0.35 : 1;
           const a = b.glow * fl * (0.9 + 0.1 * Math.sin(time * 3 + l));
-          const lx = left + BB_LAMPS[l][0] * w, ly = top + BB_LAMPS[l][1] * h;
-          const r = 22 * z * (w / (300 * z));
+          const lx = left + fx(BB_LAMPS[l][0]) * w, ly = top + BB_LAMPS[l][1] * h;
+          const r = 22 * z * (h / (228 * z));
           let g = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
           g.addColorStop(0, "rgba(255,240,190," + (0.55 * a) + ")");
           g.addColorStop(1, "rgba(255,220,150,0)");
@@ -16165,8 +16449,6 @@ on</button>
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
-    // Panneaux derrière les immeubles : les toits masquent le pied du pylône
-    drawBillboards(off, top + h, z);
     for (let i = 0; i < CITY_BG.order.length; i++) {
       const x = (i * CITY_BG.step - off) * z;
       if (x + w < 0 || x > W) continue;
@@ -16182,6 +16464,8 @@ on</button>
         ctx.drawImage(im, Math.round(x), top, w, h);
       }
     }
+    // Panneaux devant les immeubles (pylône jusqu’au sol de la bande)
+    drawBillboards(off, top + h, z);
     ctx.restore();
     ctx.imageSmoothingEnabled = false;
     return true;
@@ -17609,11 +17893,12 @@ on</button>
     const ry = (50 + pulse * 22) * charge;
 
     ctx.save();
+    const AURA_K = 0.55; // halo atténué
     // Halo externe diffus
     let g = ctx.createRadialGradient(cx, cy + 6, 6, cx, cy, rx * 1.45);
-    g.addColorStop(0, "rgba(255,190,220," + (0.3 * pulse) + ")");
-    g.addColorStop(0.35, "rgba(255,100,170," + (0.2 * pulse) + ")");
-    g.addColorStop(0.7, "rgba(200,40,120," + (0.09 * pulse) + ")");
+    g.addColorStop(0, "rgba(255,190,220," + (0.3 * pulse * AURA_K) + ")");
+    g.addColorStop(0.35, "rgba(255,100,170," + (0.2 * pulse * AURA_K) + ")");
+    g.addColorStop(0.7, "rgba(200,40,120," + (0.09 * pulse * AURA_K) + ")");
     g.addColorStop(1, "rgba(120,10,60,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -17622,8 +17907,8 @@ on</button>
 
     // Noyau plus dense (contour lumineux)
     g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx * 0.75);
-    g.addColorStop(0, "rgba(255,240,250," + (0.22 + pulse * 0.14) + ")");
-    g.addColorStop(0.45, "rgba(255,140,190," + (0.22 * pulse) + ")");
+    g.addColorStop(0, "rgba(255,240,250," + ((0.22 + pulse * 0.14) * AURA_K) + ")");
+    g.addColorStop(0.45, "rgba(255,140,190," + (0.22 * pulse * AURA_K) + ")");
     g.addColorStop(1, "rgba(220,60,130,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -17639,7 +17924,7 @@ on</button>
       const by0 = cy + Math.sin(ang) * dist * 0.95;
       const len = (12 + flick * 22) * charge;
       const lean = Math.sin(time * 11 + i) * 3;
-      ctx.globalAlpha = 0.22 + flick * 0.4;
+      ctx.globalAlpha = (0.22 + flick * 0.4) * 0.65;
       fr(bx - 3 + lean, by0 - len, 6, len, "#ff6aa8");
       fr(bx - 2 + lean, by0 - len - 2, 4, len * 0.7, "#ff9ec8");
       fr(bx - 1 + lean, by0 - len - 5, 2, 8, "#ffe8f4");
@@ -17804,7 +18089,8 @@ on</button>
       ctx.translate(-cx, -cy);
     }
 
-    const heroSprite = sprReady(heroSprImg) && activeSkin() === "default";
+    const heroSheet = heroSheetFor(activeSkin());
+    const heroSprite = sprReady(heroSheet);
     if (heroSprite) {
       // Jetpack derrière le corps
       if (hasJetpack()) {
@@ -17824,7 +18110,11 @@ on</button>
       } else {
         lift2 = Math.round(breath * 0.5);
       }
-      drawSpriteCell(heroSprImg, cell, px + player.w * 0.5, py + player.h + 1 - lift2, f);
+      drawSpriteCell(heroSheet, cell, px + player.w * 0.5, py + player.h + 1 - lift2, f);
+      player._cell = cell; player._lift2 = lift2; player._sheet = heroSheet;
+      if (meta.hat && meta.owned.beanie && sprReady(hatSprImg)) {
+        drawSpriteCell(hatSprImg, cell, px + player.w * 0.5, py + player.h + 1 - lift2, f);
+      }
     } else {
     beginCharDraw(px, py, f, player.w, player.h);
 
@@ -17985,7 +18275,7 @@ on</button>
     if (pinkAura) {
       const cx = px + player.w * 0.5;
       const cy = py + player.h * 0.45;
-      const a = 0.14 + Math.sin(time * 12) * 0.08;
+      const a = (0.14 + Math.sin(time * 12) * 0.08) * 0.6;
       ctx.save();
       ctx.globalAlpha = a;
       ctx.strokeStyle = "#ffb0d0";
@@ -18154,25 +18444,19 @@ on</button>
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const size = big ? 18 : 12;
-    ctx.font = "700 " + size + "px Orbitron, Rajdhani, sans-serif";
-    const padX = big ? 14 : 8;
-    const padY = big ? 8 : 5;
-    const metrics = ctx.measureText(text);
-    const tw = metrics.width + padX * 2;
-    const th = size + padY * 2;
-    const bx = tx - tw / 2;
-    const by = ty - th / 2;
-    ctx.globalAlpha = 0.82;
-    fr(bx, by, tw, th, "rgba(4,10,20,0.88)");
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = big ? "rgba(255,229,102,0.85)" : "rgba(61,196,255,0.65)";
-    ctx.lineWidth = big ? 2 : 1;
-    ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, th - 1);
-    ctx.fillStyle = big ? "#ffe566" : "#eef2f8";
-    ctx.shadowColor = big ? "rgba(255,200,40,0.75)" : "rgba(61,196,255,0.55)";
-    ctx.shadowBlur = big ? 12 : 6;
+    const size = big ? 19 : 13;
+    ctx.font = "900 " + size + "px Orbitron, Rajdhani, sans-serif";
+    // Pas de cadre : contour noir épais autour des lettres + léger espacement
+    if ("letterSpacing" in ctx) ctx.letterSpacing = big ? "2px" : "1.5px";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = big ? 6 : 5;
+    ctx.strokeStyle = "rgba(0,0,0,0.92)";
+    ctx.strokeText(text, tx, ty + 1);
+    ctx.fillStyle = big ? "#ffe566" : "#f4f8fc";
+    ctx.shadowColor = big ? "rgba(255,200,40,0.6)" : "rgba(61,196,255,0.45)";
+    ctx.shadowBlur = big ? 10 : 5;
     ctx.fillText(text, tx, ty + 1);
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
     ctx.shadowBlur = 0;
     ctx.restore();
   }
@@ -18181,7 +18465,7 @@ on</button>
     // En attente : « L au carré » au-dessus
     if (!companion.active) {
       const bob = Math.sin(time * 2.4) * 3;
-      drawNameTag(companion.x + companion.w * 0.5, companion.y - 14 + bob, COMPANION_NAME, false);
+      drawNameTag(companion.x + companion.w * 0.5, companion.y - 34 + bob, COMPANION_NAME, false);
       return;
     }
     // Feat unlock / morph / name
@@ -18190,7 +18474,7 @@ on</button>
       drawNameTag(companion.featX, companion.featY, companion.featText, big);
     } else if (companion.featPhase === "name" && companion.activeAge < 20) {
       const bob = Math.sin(time * 2.2) * 2;
-      drawNameTag(companion.x + companion.w * 0.5, companion.y - 14 + bob, COMPANION_NAME, false);
+      drawNameTag(companion.x + companion.w * 0.5, companion.y - 34 + bob, COMPANION_NAME, false);
     }
   }
 
@@ -18433,38 +18717,6 @@ on</button>
       ctx.fillText("AIR MAX ×" + shoeUsesLeft(), W - 140, y + 13);
       y += 22;
     }
-    if (player.heavyChain && player.chainMsgT > 0) {
-      const a = Math.min(1, player.chainMsgT / 0.4);
-      ctx.save();
-      ctx.globalAlpha = a;
-      const msg = "chaîne trop lourde pour le jetpack";
-      ctx.font = "700 13px Rajdhani, sans-serif";
-      const tw = ctx.measureText(msg).width;
-      const bx = (W - tw) / 2 - 10;
-      const by = 96; // sous la bande jalons mètres
-      fr(bx, by, tw + 20, 22, "rgba(3,6,12,0.82)");
-      ctx.fillStyle = C.white;
-      ctx.textAlign = "center";
-      ctx.fillText(msg, W / 2, by + 15);
-      ctx.textAlign = "left";
-      ctx.restore();
-    }
-    if (player.routeOrbT > 0) {
-      const a = Math.min(1, player.routeOrbT / 0.45);
-      ctx.save();
-      ctx.globalAlpha = a;
-      const msg = "objet récupéré";
-      ctx.font = "700 13px Rajdhani, sans-serif";
-      const tw = ctx.measureText(msg).width;
-      const bx = (W - tw) / 2 - 10;
-      const by = player.heavyChain && player.chainMsgT > 0 ? 122 : 96;
-      fr(bx, by, tw + 20, 22, "rgba(3,6,12,0.82)");
-      ctx.fillStyle = "#f4f8fc";
-      ctx.textAlign = "center";
-      ctx.fillText(msg, W / 2, by + 15);
-      ctx.textAlign = "left";
-      ctx.restore();
-    }
   }
 
   /** Jauge carburant + compteur de charges jetpack (1 charge = 1 partie) */
@@ -18656,6 +18908,7 @@ on</button>
     drawRockets();
     if (state !== "menu") {
       drawCompanion();
+      drawStompGhosts();
       drawPlayer();
       drawCompanionLabels();
     }
@@ -18732,6 +18985,7 @@ on</button>
     time += gdt;
     tickRunTimer(realDt);
 
+    if (state !== "play") { idleMusicT = 0; AudioFX.setIdleDuck(false); }
     if (state === "intro_cinematic" && !paused) {
       if (!hitStopFreeze) stepPlayer(gdt);
       if (state === "intro_cinematic") {
@@ -18771,6 +19025,10 @@ on</button>
         updateHud();
         updateSnow(gdt);
         AudioFX.setProgress(meters());
+        // Immobile 3 s → musique un peu plus basse
+        if (Math.abs(player.vx) > 20 || !player.onGround) idleMusicT = 0;
+        else idleMusicT += realDt;
+        AudioFX.setIdleDuck(idleMusicT >= 3);
         AudioFX.tickSync(realDt);
         AudioFX.updateRunMusic(true, false);
         // Vent / ville : seulement à la course
@@ -19338,7 +19596,11 @@ on</button>
 
   function openBoardModal() {
     if (!boardModal || launching) return;
+    // Toujours une requête fraîche à l’ouverture (même après une panne / un back-off)
+    boardPollDelay = BOARD_POLL_MS;
+    const p = pullBoardLive();
     refreshBoardUI();
+    if (p && p.finally) p.finally(refreshBoardUI);
     boardModal.classList.remove("hidden");
     try { document.documentElement.classList.add("board-modal-open"); } catch (_) {}
     try { btnBoardClose && btnBoardClose.focus(); } catch (_) {}
@@ -19592,6 +19854,8 @@ on</button>
         return [state, Math.round(meters())];
       };
       window.__cops = () => obstacles.map((o) => [Math.round(o.x / PX_PER_METER), o.kind]);
+      window.__boost = () => { player.stompBoostT = STOMP_BOOST_DUR; };
+      window.__pink = () => { player.rocketArmor = 1; };
       window.__scoot = (m) => { player.onScooter = true; player.scooterDist = (m || 0) * PX_PER_METER; player.scooterBurnSaid = false; };
       window.__ground = (m0, m1) => platforms.filter((p) => p.type === "ground" || p.type === "trap").filter((p) => p.x + p.w > m0 * PX_PER_METER && p.x < m1 * PX_PER_METER).map((p) => [Math.round(p.x / PX_PER_METER * 10) / 10, Math.round((p.x + p.w) / PX_PER_METER * 10) / 10, p.type]);
       window.__dbg = () => ({
@@ -19878,11 +20142,159 @@ on</button>
       setShopTab(btn.getAttribute("data-tab") || "items");
     });
   });
-  document.querySelectorAll(".s2-card").forEach((card) => {
+  document.querySelectorAll(".s2-card:not(.s2-acc)").forEach((card) => {
     card.addEventListener("click", () => {
       onSkinCardClick(card.getAttribute("data-skin") || "default");
     });
   });
+  /* Accueil : objets volants — petite physique (dérive lente, collisions qui rebondissent,
+     rotation, taille qui respire, netteté par moments), contenu tiré dans un pool d'objets du jeu */
+  (function initHomeFloaters() {
+    const box = document.querySelector(".home-floaters");
+    if (!box) return;
+    try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch (_) {}
+    const R = (a, b) => a + Math.random() * (b - a);
+    const sign = () => (Math.random() < 0.5 ? -1 : 1);
+    const TEE = '<div class="tee3d"><img class="f" src="assets/skin1_front.webp" alt="" draggable="false"><img class="b" src="assets/skin1_back.webp" alt="" draggable="false"></div>';
+    const img = (src) => '<img src="' + src + '" alt="" draggable="false" decoding="async">';
+    // w = poids de tirage (covers / t-shirts fréquents, persos / objets de temps en temps)
+    const POOL = [
+      { k: "cover", html: img("assets/covers/certifie.webp"), w: 3, s: [110, 190] },
+      { k: "cover", html: img("assets/covers/flawless.webp"), w: 3, s: [110, 190] },
+      { k: "cover", html: img("assets/covers/avec-le-temps.webp"), w: 3, s: [110, 190] },
+      { k: "tee", html: TEE, w: 3, s: [110, 180] },
+      { k: "tee", html: TEE, w: 2, s: [100, 160] },
+      { k: "sprite", html: img("assets/floaters/hero.webp"), w: 0.35, s: [80, 105] },
+      { k: "sprite", html: img("assets/floaters/hero-tee.webp"), w: 0.3, s: [80, 105] },
+      { k: "sprite", html: img("assets/floaters/l.webp"), w: 0.3, s: [80, 105] },
+      { k: "prop", html: img("assets/camembert.webp"), w: 1.4, s: [70, 110] },
+      { k: "prop", html: img("assets/camembert.webp"), w: 0.8, s: [60, 90] },
+      { k: "prop", html: img("assets/jetpack.png"), w: 0.9, s: [90, 130] },
+      { k: "prop", html: img("assets/floaters/scooter.webp?v=2"), w: 0.9, s: [100, 140] },
+    ];
+    const MAX = 6;
+    const live = [];
+    const used = new Set();
+    function pickDef() {
+      let tot = 0; const c = [];
+      // Jamais 2 persos à l'écran en même temps
+      const spriteLive = live.some((o) => POOL[o.di].k === "sprite");
+      POOL.forEach((d, i) => { if (!used.has(i) && !(spriteLive && d.k === "sprite")) { c.push(i); tot += d.w; } });
+      let r = Math.random() * tot;
+      for (const i of c) { r -= POOL[i].w; if (r <= 0) return i; }
+      return c[c.length - 1];
+    }
+    function spawn(first) {
+      const vw = box.clientWidth || innerWidth, vh = box.clientHeight || innerHeight;
+      const di = pickDef(); used.add(di);
+      const d = POOL[di];
+      const el = document.createElement("div");
+      el.className = "fl " + d.k;
+      el.innerHTML = d.html;
+      const size = R(d.s[0], d.s[1]);
+      el.style.width = size + "px";
+      box.appendChild(el);
+      const inner = el.firstElementChild;
+      if (inner) {
+        inner.style.animationDuration = (d.k === "cover" || d.k === "prop" ? R(6, 12) : R(4.5, 11)) + "s";
+        inner.style.animationDirection = Math.random() < 0.5 ? "normal" : "reverse";
+        inner.style.animationDelay = (-R(0, 10)) + "s";
+      }
+      const r = size * 0.48;
+      const o = { el, di, size, r, fast: d.k === "sprite" ? 2 : 1, x: 0, y: 0, vx: 0, vy: 0, a: R(-20, 20), va: sign() * R(4, 26),
+        k: 1, kPh: R(0, 6.28), kSp: R(0.08, 0.2), kAmp: R(0.08, 0.22),
+        blur: R(1.5, 3.5), focusT: R(4, 14), focus: 0, hit: 0, age: first ? 2 : 0, out: false };
+      const fast = d.k === "sprite" ? 2 : 1; // les persos passent plus vite
+      const sp = R(18, 42) * fast;
+      if (first) {
+        // Réparti dans l'écran sans chevauchement
+        for (let t = 0; t < 30; t++) {
+          o.x = R(0.05, 0.95) * vw; o.y = R(0.08, 0.92) * vh;
+          if (live.every((q) => Math.hypot(q.x - o.x, q.y - o.y) > q.r + o.r + 30)) break;
+        }
+        const ang = R(0, Math.PI * 2); o.vx = Math.cos(ang) * sp; o.vy = Math.sin(ang) * sp * 0.6;
+      } else {
+        const side = Math.floor(Math.random() * 4);
+        if (side < 2) { o.x = side ? vw + r : -r; o.y = R(0.1, 0.9) * vh; }
+        else { o.y = side === 2 ? -r : vh + r; o.x = R(0.1, 0.9) * vw; }
+        const tx = R(0.25, 0.75) * vw, ty = R(0.25, 0.75) * vh;
+        const L = Math.hypot(tx - o.x, ty - o.y) || 1;
+        o.vx = (tx - o.x) / L * sp; o.vy = (ty - o.y) / L * sp;
+      }
+      live.push(o);
+    }
+    function kill(o) {
+      o.el.remove(); used.delete(o.di);
+      live.splice(live.indexOf(o), 1);
+    }
+    let last = 0, spawnT = 0;
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now;
+      if (!dt || document.hidden || !box.getClientRects().length) return;
+      const vw = box.clientWidth, vh = box.clientHeight;
+      // Collisions (cercles) : rebond doux + petit flash + effet de rotation
+      for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+        const A = live[i], B = live[j];
+        const dx = B.x - A.x, dy = B.y - A.y, dist = Math.hypot(dx, dy) || 1;
+        const min = A.r * A.k + B.r * B.k;
+        if (dist >= min) continue;
+        const nx = dx / dist, ny = dy / dist, ov = (min - dist) / 2;
+        A.x -= nx * ov; A.y -= ny * ov; B.x += nx * ov; B.y += ny * ov;
+        const rel = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
+        if (rel < 0) {
+          const mA = A.size * A.size, mB = B.size * B.size, J = (-1.9 * rel) / (1 / mA + 1 / mB);
+          A.vx -= (J / mA) * nx; A.vy -= (J / mA) * ny; B.vx += (J / mB) * nx; B.vy += (J / mB) * ny;
+          const tang = (B.vx - A.vx) * -ny + (B.vy - A.vy) * nx;
+          A.va += tang * 0.6; B.va -= tang * 0.6;
+          if (-rel > 6) { A.hit = B.hit = 1; }
+        }
+      }
+      for (let i = live.length - 1; i >= 0; i--) {
+        const o = live[i];
+        o.age += dt;
+        // vitesse ramenée vers une dérive lente
+        const v = Math.hypot(o.vx, o.vy);
+        if (v > 46 * o.fast) { o.vx *= 1 - 0.8 * dt; o.vy *= 1 - 0.8 * dt; }
+        if (v < 12 * o.fast) { o.vx *= 1 + 0.5 * dt; o.vy *= 1 + 0.5 * dt; }
+        o.va *= 1 - 0.25 * dt;
+        if (Math.abs(o.va) < 3) o.va += Math.sign(o.va || 1) * 2 * dt;
+        o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt;
+        o.kPh += o.kSp * dt * 6.28;
+        o.k = 1 + Math.sin(o.kPh) * o.kAmp;
+        // Netteté : par moments, chacun à son rythme
+        o.focusT -= dt;
+        if (o.focusT <= 0) { o.focus = o.focus ? 0 : 1; o.focusT = o.focus ? R(1.8, 3.5) : R(6, 16); }
+        o.f = (o.f || 0) + ((o.focus ? 1 : 0) - (o.f || 0)) * Math.min(1, dt * 1.6);
+        o.hit = Math.max(0, o.hit - dt * 2.5);
+        const m = o.r * 1.6;
+        const gone = o.x < -m || o.x > vw + m || o.y < -m || o.y > vh + m;
+        if (gone && o.age > 4) { kill(o); continue; }
+        const fadeIn = Math.min(1, o.age / 1.2);
+        const op = (0.5 + 0.35 * o.f + 0.15 * o.hit) * fadeIn;
+        const bl = o.blur * (1 - o.f);
+        const br = 0.8 + 0.25 * o.f + 0.5 * o.hit;
+        o.el.style.opacity = op.toFixed(3);
+        o.el.style.filter = "blur(" + bl.toFixed(2) + "px) brightness(" + br.toFixed(2) + ")";
+        o.el.style.transform = "translate3d(" + (o.x - o.size / 2).toFixed(1) + "px," + (o.y - o.size / 2).toFixed(1) + "px,0) rotate(" + o.a.toFixed(1) + "deg) scale(" + (o.k * (1 + 0.06 * o.hit)).toFixed(3) + ")";
+      }
+      spawnT -= dt;
+      if (live.length < MAX && spawnT <= 0) { spawn(false); spawnT = R(1.5, 4); }
+    }
+    for (let i = 0; i < MAX - 1; i++) spawn(true);
+    requestAnimationFrame(tick);
+  })();
+
+  const accBeanie = document.getElementById("acc-beanie");
+  if (accBeanie) {
+    accBeanie.addEventListener("click", () => {
+      if (!meta.owned.beanie) { tryBuy("beanie"); return; }
+      meta.hat = !meta.hat;
+      saveMeta(meta);
+      refreshShopUI();
+      AudioFX.collect();
+    });
+  }
   const togShoes = document.getElementById("tog-shoes");
   const togJet = document.getElementById("tog-jetpack");
   if (togShoes) {

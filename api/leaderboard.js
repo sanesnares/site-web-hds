@@ -11,7 +11,7 @@
 const { createClient } = require("@supabase/supabase-js");
 
 const MAX = 40;
-const SEASON = 4;
+const SEASON = 5;
 
 /* —— Bornes de plausibilité (doivent suivre index.html) —— */
 const FINISH_METERS = 920;
