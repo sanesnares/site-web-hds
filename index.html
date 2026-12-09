@@ -403,6 +403,41 @@
       color: rgba(160, 180, 200, 0.65);
       padding: 4px 0;
     }
+    .board-list li.board-sep,
+    .u2 .b2 .board-list li.board-sep,
+    #board-modal .board-list li.board-sep {
+      display: block;
+      min-height: 0;
+      padding: 0;
+      text-align: center;
+      line-height: 1;
+      font-size: 12px;
+      color: rgba(160, 180, 200, 0.5);
+      background: none !important;
+      border-bottom: 0;
+    }
+    .board-list li.board-me,
+    .u2 .b2 .board-list li.board-me,
+    #board-modal .board-list li.board-me { background: rgba(255, 229, 102, 0.12) !important; }
+    .board-list li.board-me .rk,
+    .u2 .b2 .board-list li.board-me .rk,
+    #board-modal .board-list li.board-me .rk { color: #ffe566 !important; }
+    .board-list li.board-total,
+    .u2 .b2 .board-list li.board-total,
+    #board-modal .board-list li.board-total {
+      display: block;
+      min-height: 0;
+      margin-top: 4px;
+      padding: 6px 8px 0;
+      text-align: right;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: rgba(160, 180, 200, 0.75);
+      background: none !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 0;
+    }
     .board-list li.rank-flash {
       animation: rank-row-flash 0.85s ease-out;
     }
@@ -10176,6 +10211,23 @@ on</button>
   let boardPollDelay = BOARD_POLL_MS;
   let boardOffline = false; // dernière requête classement en échec
   let boardLoadedOnce = false; // au moins une réponse serveur reçue
+  let boardTotal = null; // nombre de joueurs classés (serveur)
+  let boardMeRank = null; // rang exact de CET appareil (serveur)
+  let boardMeEntry = null; // meilleur score de CET appareil (serveur)
+
+  /** Total + rang perso renvoyés par /api/leaderboard */
+  function noteBoardMeta(data) {
+    if (!data) return;
+    if (Number.isFinite(data.total)) boardTotal = data.total;
+    const me = data.me;
+    if (me && me.name && (!me.deviceId || me.deviceId === getDeviceId())) {
+      boardMeRank = Number.isFinite(me.rank) ? me.rank : null;
+      boardMeEntry = me.entry ? cleanBoardEntry(me.entry) : null;
+    } else if (data.me === null && !data.throttled) {
+      boardMeRank = null;
+      boardMeEntry = null;
+    }
+  }
 
   function pruneBoardRises() {
     const now = Date.now();
@@ -10327,11 +10379,44 @@ on</button>
           "<span class=\"meta\">" + formatRunTime(e.timeMs) + " · " + flag + "</span>" +
         "</li>"
       );
-    }).join("");
+    }).join("") + renderBoardFooter(you);
     // Flash montée : une seule fois
     if (boardClimbFlash.size) {
       setTimeout(() => { boardClimbFlash.clear(); }, 800);
     }
+  }
+
+  /** Sous le top 10 : ton meilleur score + ton rang, puis le total de joueurs */
+  function renderBoardFooter(you) {
+    let html = "";
+    if (you) {
+      const idx = boardCache.findIndex((e) => e.name.toLowerCase() === you);
+      let entry = null;
+      let rank = null;
+      if (idx >= 10) {
+        entry = boardCache[idx];
+        rank = idx + 1;
+      } else if (idx < 0 && boardMeEntry && boardMeEntry.name.toLowerCase() === you) {
+        entry = boardMeEntry;
+        rank = boardMeRank;
+      }
+      if (entry) {
+        const flag = entry.win ? "★" : (entry.meters | 0) + "m";
+        html +=
+          "<li class=\"board-sep\" aria-hidden=\"true\"><span>⋯</span></li>" +
+          "<li class=\"board-me\" data-name=\"" + you.replace(/"/g, "") + "\">" +
+            "<span class=\"rk\">" + (rank ? rank : "–") + "</span>" +
+            "<span class=\"nm is-you\">" + entry.name + " · toi</span>" +
+            "<span class=\"rise\" aria-hidden=\"true\"></span>" +
+            "<span class=\"meta\">" + formatRunTime(entry.timeMs) + " · " + flag + "</span>" +
+          "</li>";
+      }
+    }
+    const total = Math.max(boardTotal || 0, boardCache.length);
+    if (total > 0) {
+      html += "<li class=\"board-total\"><span>Total : " + total + " joueur" + (total > 1 ? "s" : "") + "</span></li>";
+    }
+    return html;
   }
 
   function refreshBoardUI() {
@@ -10371,9 +10456,11 @@ on</button>
       boardPollDelay = BOARD_POLL_MS;
       const firstLoad = !boardLoadedOnce;
       boardLoadedOnce = true;
+      const metaBefore = boardTotal + "|" + boardMeRank;
+      noteBoardMeta(data);
       saveBoardLocal(boardFromServer(data.scores));
       pruneBoardRises();
-      if (firstLoad || before !== sig() || boardClimbFlash.size || wasOffline || hadRises !== boardRiseUntil.size) {
+      if (firstLoad || metaBefore !== boardTotal + "|" + boardMeRank || before !== sig() || boardClimbFlash.size || wasOffline || hadRises !== boardRiseUntil.size) {
         refreshBoardUI();
       }
     } catch (_) {
@@ -10422,6 +10509,7 @@ on</button>
       const data = await res.json();
       if (data && Array.isArray(data.scores)) {
         boardOffline = false;
+        noteBoardMeta(data);
         saveBoardLocal(boardFromServer(data.scores));
       }
       if (data && data.throttled) { refreshBoardUI(); return; }
@@ -10455,6 +10543,7 @@ on</button>
         const data = await res.json();
         if (data && Array.isArray(data.scores)) {
           boardOffline = false;
+          noteBoardMeta(data);
           saveBoardLocal(boardFromServer(data.scores));
         }
         applyBoardMe(data && data.me);

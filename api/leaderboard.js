@@ -2,7 +2,7 @@
  * Classement partagé 92 Rush — Supabase.
  * Pseudo protégé par un code à 4 chiffres (haché, jamais renvoyé) : sert à récupérer son compte
  * sur un autre navigateur / téléphone.
- * GET  → ?deviceId=… → { scores, me, season }
+ * GET  → ?deviceId=… → { scores, me (avec rank), total, season }
  * POST → { scores, name?, deviceId? } → claim pseudo + upsert best score
  *
  * Un téléphone = un deviceId (localStorage). Jamais d’IP → pseudo.
@@ -225,15 +225,58 @@ async function getDeviceScoreRow(sb, deviceId) {
   return (data && data[0]) || null;
 }
 
+/* —— Total de joueurs classés (cache court, comme le top) —— */
+let totalCache = null;
+let totalCacheAt = 0;
+async function countScores(sb, { fresh } = {}) {
+  const now = Date.now();
+  if (!fresh && totalCache != null && now - totalCacheAt < TOP_TTL_MS) return totalCache;
+  const { count, error } = await sb.from("scores")
+    .select("id", { count: "exact", head: true })
+    .eq("season", SEASON);
+  if (error) throw error;
+  totalCache = count || 0;
+  totalCacheAt = Date.now();
+  return totalCache;
+}
+
+/** Rang exact d'un score (même ordre que rank) : 1 + nombre de scores strictement devant. */
+async function rankOf(sb, e) {
+  if (!e) return null;
+  const base = () => sb.from("scores").select("id", { count: "exact", head: true }).eq("season", SEASON);
+  let queries;
+  if (e.win) {
+    queries = [base().eq("win", true).lt("time_ms", e.timeMs)];
+  } else {
+    queries = [
+      base().eq("win", true),
+      base().eq("win", false).gt("meters", e.meters),
+      base().eq("win", false).eq("meters", e.meters).gt("cams", e.cams),
+      base().eq("win", false).eq("meters", e.meters).eq("cams", e.cams).lt("time_ms", e.timeMs),
+    ];
+  }
+  const res = await Promise.all(queries);
+  let ahead = 0;
+  for (const r of res) {
+    if (r.error) throw r.error;
+    ahead += r.count || 0;
+  }
+  return ahead + 1;
+}
+
 async function resolveMe(sb, deviceId) {
   if (!deviceId) return null;
   const player = await getPlayer(sb, deviceId);
   if (!player || !player.name) return null;
   const scoreRow = await getDeviceScoreRow(sb, deviceId);
+  const entry = rowToScore(scoreRow);
+  let myRank = null;
+  try { myRank = await rankOf(sb, entry); } catch (_) { myRank = null; }
   return {
     name: player.name,
     hasPin: pinColumns ? !!player.pin_hash : true,
-    entry: rowToScore(scoreRow),
+    entry,
+    rank: myRank,
     deviceId,
   };
 }
@@ -486,11 +529,12 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "GET") {
       const deviceId = readDeviceId(req, null);
-      const [scores, me] = await Promise.all([
+      const [scores, me, total] = await Promise.all([
         fetchTopScores(sb),
         resolveMe(sb, deviceId),
+        countScores(sb).catch(() => null),
       ]);
-      res.status(200).json({ scores, me, season: SEASON });
+      res.status(200).json({ scores, me, total, season: SEASON });
       return;
     }
 
@@ -539,11 +583,12 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      const [scores, me] = await Promise.all([
+      const [scores, me, total] = await Promise.all([
         fetchTopScores(sb, { fresh: true }),
         resolveMe(sb, deviceId),
+        countScores(sb, { fresh: true }).catch(() => null),
       ]);
-      res.status(200).json({ scores, me, nameTaken, ...claimInfo, season: SEASON });
+      res.status(200).json({ scores, me, total, nameTaken, ...claimInfo, season: SEASON });
       return;
     }
 

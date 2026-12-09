@@ -11,10 +11,11 @@ const PORT = Number(process.env.PORT) || 4173;
 const db = { players: [], scores: [] }; let seq = 1;
 const low = (s) => String(s).toLowerCase();
 function table(name) {
-  const st = { op: "select", filters: [], orders: [], lim: null, payload: null, ret: false, ors: null };
+  const st = { op: "select", count: false, head: false, cmp: [], filters: [], orders: [], lim: null, payload: null, ret: false, ors: null };
   const rows = () => db[name];
   const match = (r) => st.filters.every(([k, v]) => (k === "name_key" ? low(r.name) : r[k]) === v) &&
-    (!st.ors || st.ors(r));
+    (!st.ors || st.ors(r)) &&
+    st.cmp.every(([k, op, v]) => (op === "gt" ? r[k] > v : r[k] < v));
   const exec = () => {
     if (st.op === "select") {
       let out = rows().filter(match).map((r) => ({ ...r }));
@@ -22,6 +23,7 @@ function table(name) {
       // stable multi-key
       out.sort((a, b) => { for (const [k, asc] of st.orders) { const d = (a[k] - b[k]) * (asc ? 1 : -1); if (d) return d; } return 0; });
       if (st.lim != null) out = out.slice(0, st.lim);
+      if (st.count) return { data: st.head ? null : out, count: out.length, error: null };
       return { data: out, error: null };
     }
     if (st.op === "update") {
@@ -46,7 +48,9 @@ function table(name) {
     }
   };
   const b = {
-    select(c) { if (st.op !== "select") st.ret = true; return b; },
+    select(c, o) { if (st.op !== "select") st.ret = true; if (o && o.count) { st.count = true; st.head = !!o.head; } return b; },
+    gt(k, v) { st.cmp.push([k, "gt", v]); return b; },
+    lt(k, v) { st.cmp.push([k, "lt", v]); return b; },
     eq(k, v) { st.filters.push([k, v]); return b; },
     or(s) { const id = s.split("neq.")[1]; st.ors = (r) => r.device_id == null || r.device_id !== id; return b; },
     order(k, o) { st.orders.push([k, !o || o.ascending !== false]); return b; },
@@ -65,6 +69,12 @@ db.scores.push(
   { id: seq++, season: 4, name: "Ysemo", device_id: "seed-ysemo-0001", time_ms: 63727, meters: 890, cams: 21, win: false, at: new Date().toISOString(), rose_at: null },
   { id: seq++, season: 4, name: "Jul", device_id: "seed-jul-00001", time_ms: 56112, meters: 780, cams: 14, win: false, at: new Date().toISOString(), rose_at: null }
 );
+// Saison en cours : 14 faux joueurs pour tester top 10 + ligne perso + total
+for (let i = 0; i < 14; i++) {
+  const nm = "Test" + (i + 1), did = "seed-s5-" + String(i).padStart(8, "0");
+  db.scores.push({ id: seq++, season: 5, name: nm, device_id: did, time_ms: 40000 + i * 1500, meters: 700 - i * 40, cams: 10, win: i === 0, at: new Date().toISOString(), rose_at: null });
+  db.players.push({ device_id: did, name: nm });
+}
 db.players.push({ device_id: "seed-ysemo-0001", name: "Ysemo" }, { device_id: "seed-jul-00001", name: "Jul" });
 
 const orig = Module._load;
