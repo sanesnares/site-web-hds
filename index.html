@@ -12773,7 +12773,6 @@ on</button>
       [868 * M, "angry"],
       [878 * M, "angry"],
       [888 * M, "angry"],
-      [898 * M, "angry"],
     ];
     const placedCops = [];
     for (const [x, kind] of obs) {
@@ -13185,24 +13184,7 @@ on</button>
       egg: true,
     });
 
-    // Objet de parcours (placeholder) — gros rond blanc, hauteur torse, inévitable
-    // PNG à venir : remplacer le draw + éventuellement l’effet
-    {
-      const ORB = Math.round(CHAR_H * 0.48); // ≈ taille du torse
-      const orbX = 36 * PX_PER_METER - ORB * 0.5;
-      // Centre un peu sous la tête du perso debout
-      const orbY = GROUND_Y - CHAR_H + Math.round(CHAR_H * 0.22);
-      collectibles.push({
-        x: orbX,
-        y: orbY,
-        w: ORB,
-        h: ORB,
-        taken: false,
-        bob: 0.85,
-        special: false,
-        routeOrb: true,
-      });
-    }
+    // (boule blanche « bonus » à 36 m retirée)
 
     // Dos du t-shirt (skin1_back) flottant dans le ciel — bien visible au jetpack
     levelProps.push({
@@ -20025,6 +20007,7 @@ on</button>
       window.__cops = () => obstacles.map((o) => [Math.round(o.x / PX_PER_METER), o.kind]);
       window.__boost = () => { player.stompBoostT = STOMP_BOOST_DUR; };
       window.__pink = () => { player.rocketArmor = 1; };
+      window.__obs = () => obstacles.map((o) => [o.kind, Math.round(o.x / PX_PER_METER)]);
       window.__scoot = (m) => { player.onScooter = true; player.scooterDist = (m || 0) * PX_PER_METER; player.scooterBurnSaid = false; };
       window.__ground = (m0, m1) => platforms.filter((p) => p.type === "ground" || p.type === "trap").filter((p) => p.x + p.w > m0 * PX_PER_METER && p.x < m1 * PX_PER_METER).map((p) => [Math.round(p.x / PX_PER_METER * 10) / 10, Math.round((p.x + p.w) / PX_PER_METER * 10) / 10, p.type]);
       window.__dbg = () => ({
@@ -20336,19 +20319,20 @@ on</button>
       { k: "sprite", html: img("assets/floaters/hero.webp"), w: 0.35, s: [80, 105] },
       { k: "sprite", html: img("assets/floaters/hero-tee.webp"), w: 0.3, s: [80, 105] },
       { k: "sprite", html: img("assets/floaters/l.webp"), w: 0.3, s: [80, 105] },
-      { k: "prop", html: img("assets/camembert.webp"), w: 1.4, s: [70, 110] },
-      { k: "prop", html: img("assets/camembert.webp"), w: 0.8, s: [60, 90] },
+      { k: "prop", html: img("assets/camembert.webp"), w: 1.4, s: [70, 110], blur: [4.5, 7], focusMin: 2.5 },
+      { k: "prop", html: img("assets/camembert.webp"), w: 0.8, s: [60, 90], blur: [4.5, 7], focusMin: 2.5 },
       { k: "prop", html: img("assets/jetpack.png"), w: 0.9, s: [90, 130] },
-      { k: "prop", html: img("assets/floaters/scooter.webp?v=2"), w: 0.9, s: [100, 140] },
+      { k: "prop", html: img("assets/floaters/scooter.webp?v=2"), w: 0.5, s: [42, 56], once: true, fast: 1.8 },
     ];
     const MAX = 6;
     const live = [];
     const used = new Set();
+    const onceDone = new Set(); // objets « une seule fois » (scooter) déjà passés
     function pickDef() {
       let tot = 0; const c = [];
       // Jamais 2 persos à l'écran en même temps
       const spriteLive = live.some((o) => POOL[o.di].k === "sprite");
-      POOL.forEach((d, i) => { if (!used.has(i) && !(spriteLive && d.k === "sprite")) { c.push(i); tot += d.w; } });
+      POOL.forEach((d, i) => { if (!used.has(i) && !onceDone.has(i) && !(spriteLive && d.k === "sprite")) { c.push(i); tot += d.w; } });
       let r = Math.random() * tot;
       for (const i of c) { r -= POOL[i].w; if (r <= 0) return i; }
       return c[c.length - 1];
@@ -20357,6 +20341,7 @@ on</button>
       const vw = box.clientWidth || innerWidth, vh = box.clientHeight || innerHeight;
       const di = pickDef(); used.add(di);
       const d = POOL[di];
+      if (d.once) onceDone.add(di);
       const el = document.createElement("div");
       el.className = "fl " + d.k;
       el.innerHTML = d.html;
@@ -20370,10 +20355,10 @@ on</button>
         inner.style.animationDelay = (-R(0, 10)) + "s";
       }
       const r = size * 0.48;
-      const o = { el, di, size, r, fast: d.k === "sprite" ? 2 : 1, x: 0, y: 0, vx: 0, vy: 0, a: R(-20, 20), va: sign() * R(4, 26),
+      const fast = d.fast || (d.k === "sprite" ? 2 : 1); // les persos passent plus vite
+      const o = { el, di, size, r, fast, focusMin: d.focusMin || 0, x: 0, y: 0, vx: 0, vy: 0, a: R(-20, 20), va: sign() * R(4, 26),
         k: 1, kPh: R(0, 6.28), kSp: R(0.08, 0.2), kAmp: R(0.08, 0.22),
-        blur: R(1.5, 3.5), focusT: R(4, 14), focus: 0, hit: 0, age: first ? 2 : 0, out: false };
-      const fast = d.k === "sprite" ? 2 : 1; // les persos passent plus vite
+        blur: d.blur ? R(d.blur[0], d.blur[1]) : R(1.5, 3.5), focusT: R(4, 14), focus: 0, hit: 0, age: first ? 2 : 0, out: false };
       const sp = R(18, 42) * fast;
       if (first) {
         // Réparti dans l'écran sans chevauchement
@@ -20441,7 +20426,7 @@ on</button>
         if (gone && o.age > 4) { kill(o); continue; }
         const fadeIn = Math.min(1, o.age / 1.2);
         const op = (0.5 + 0.35 * o.f + 0.15 * o.hit) * fadeIn;
-        const bl = o.blur * (1 - o.f);
+        const bl = Math.max(o.focusMin, o.blur * (1 - o.f));
         const br = 0.8 + 0.25 * o.f + 0.5 * o.hit;
         o.el.style.opacity = op.toFixed(3);
         o.el.style.filter = "blur(" + bl.toFixed(2) + "px) brightness(" + br.toFixed(2) + ")";
