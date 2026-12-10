@@ -15,12 +15,12 @@
   <meta name="format-detection" content="telephone=no" />
   <title>92 Rush — Hauts-de-Seine</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="assets/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="icon" href="assets/icon-192.png?v=2" type="image/png" sizes="192x192" />
   <link rel="icon" href="assets/minia.png" type="image/png" sizes="any" />
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180" />
-  <link rel="apple-touch-icon" href="assets/icon-192.png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" sizes="180x180" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png?v=2" sizes="192x192" />
   <meta name="msapplication-TileColor" content="#060b14" />
-  <meta name="msapplication-TileImage" content="assets/icon-192.png" />
+  <meta name="msapplication-TileImage" content="assets/icon-192.png?v=2" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="92 Rush" />
   <meta property="og:description" content="Course arcade La Défense → Berges de Seine." />
@@ -6643,7 +6643,7 @@ on</button>
     </aside>
 
     <aside id="pwa-tip" class="hidden" role="dialog" aria-label="Ajouter 92 Rush à l’écran d’accueil" aria-live="polite">
-      <img class="pwa-tip-ico" src="assets/apple-touch-icon.png" width="40" height="40" alt="" draggable="false" />
+      <img class="pwa-tip-ico" src="assets/apple-touch-icon.png?v=2" width="40" height="40" alt="" draggable="false" />
       <div class="pwa-tip-body">
         <p class="pwa-tip-title">Installer 92 Rush</p>
         <p class="pwa-tip-steps" id="pwa-tip-steps">
@@ -13776,10 +13776,17 @@ on</button>
         });
         addShockwave(boss.x + boss.w * 0.5 + boss.h * 0.4, GROUND_Y - 8, "#ffffff");
       }
+      // Saut de joie du joueur quand le mur tombe : un bond, puis un petit rebond
+      cine.hops = cine.hops || 0;
+      if (player.onGround && ((cine.hops === 0 && boss._topple >= 1) || (cine.hops === 1 && cine.t >= 1.1))) {
+        player.vy = cine.hops === 0 ? -380 : -270;
+        player.onGround = false;
+        cine.hops += 1;
+      }
       if (cine.t > 0.9) boss._fade = Math.max(0, 1 - (cine.t - 0.9) / 0.5);
       companion.moving = false;
       companion.facing = cine.t > 0.5 && cine.t < 1.2 ? -1 : 1;
-      if (cine.t >= 1.45) finishBossCinematic();
+      if ((cine.t >= 1.6 && player.onGround) || cine.t >= 2.2) finishBossCinematic();
       return;
     }
   }
