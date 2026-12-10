@@ -35,3 +35,15 @@ alter table public.scores enable row level security;
 alter table public.players add column if not exists pin_hash text;
 alter table public.players add column if not exists pin_fails int not null default 0;
 alter table public.players add column if not exists pin_lock_until timestamptz;
+
+-- Clics vers Listenify (compteur, écriture seule via l'API /api/click).
+-- Nouvelle table : ne touche ni à players ni à scores. Pas d'IP stockée.
+create table if not exists public.link_clicks (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  device_id text check (device_id is null or char_length(device_id) between 8 and 64),
+  place text not null check (char_length(place) <= 24),
+  target text not null check (char_length(target) <= 80)
+);
+create index if not exists link_clicks_at_idx on public.link_clicks (at);
+alter table public.link_clicks enable row level security;

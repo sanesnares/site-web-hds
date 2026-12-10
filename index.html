@@ -10207,6 +10207,32 @@ on</button>
     }
   }
 
+  /* —— Compteur de clics Listenify (POST /api/click, ne bloque jamais l’ouverture du lien) —— */
+  function listenifyPlace(a) {
+    if (a.id === "now-radio") return "radio";
+    if (a.closest(".ysemo-hub")) return "hub";
+    if (a.closest("#board-modal")) return "classement";
+    if (a.closest("#pause-screen")) return "pause";
+    if (a.closest("#end-screen")) return "fin";
+    if (a.closest("#start-screen")) return "accueil";
+    return "autre";
+  }
+  function trackListenifyClick(ev) {
+    try {
+      const a = ev.target && ev.target.closest && ev.target.closest('a[href*="listenify.app"]');
+      if (!a) return;
+      if (ev.type === "auxclick" && ev.button !== 1) return;
+      const payload = JSON.stringify({ deviceId: getDeviceId(), place: listenifyPlace(a), target: a.href });
+      const blob = new Blob([payload], { type: "text/plain;charset=UTF-8" });
+      if (!(navigator.sendBeacon && navigator.sendBeacon("/api/click", blob))) {
+        fetch("/api/click", { method: "POST", body: payload, keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=UTF-8" } }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+  document.addEventListener("click", trackListenifyClick, true);
+  document.addEventListener("auxclick", trackListenifyClick, true);
+
   function cleanBoardEntry(e) {
     if (!e || typeof e !== "object") return null;
     const name = String(e.name || "").trim().slice(0, 20).replace(/[<>&"']/g, "");

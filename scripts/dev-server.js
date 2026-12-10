@@ -1,14 +1,14 @@
 /**
  * Serveur de dev local — 92 Rush.
  *   node scripts/dev-server.js        → http://localhost:4173
- * Sert les fichiers du jeu + /api/leaderboard avec une FAUSSE base en mémoire
+ * Sert les fichiers du jeu + /api/leaderboard + /api/click avec une FAUSSE base en mémoire
  * (aucun accès à Supabase : on peut tester le classement sans toucher la prod).
  */
 const http = require("http"), fs = require("fs"), path = require("path"), Module = require("module");
 const ROOT = path.join(__dirname, "..");
 const PORT = Number(process.env.PORT) || 4173;
 
-const db = { players: [], scores: [] }; let seq = 1;
+const db = { players: [], scores: [], link_clicks: [] }; let seq = 1;
 const low = (s) => String(s).toLowerCase();
 function table(name) {
   const st = { op: "select", count: false, head: false, cmp: [], filters: [], orders: [], lim: null, payload: null, ret: false, ors: null };
@@ -37,8 +37,8 @@ function table(name) {
     }
     if (st.op === "delete") { db[name] = rows().filter((r) => !match(r)); return { data: null, error: null }; }
     if (st.op === "insert") {
-      if (rows().some((o) => low(o.name) === low(st.payload.name) && o.season === st.payload.season)) return { data: null, error: { code: "23505", message: "duplicate" } };
-      rows().push({ id: seq++, ...st.payload }); return { data: null, error: null };
+      if (name === "scores" && rows().some((o) => low(o.name) === low(st.payload.name) && o.season === st.payload.season)) return { data: null, error: { code: "23505", message: "duplicate" } };
+      rows().push({ id: seq++, at: new Date().toISOString(), ...st.payload }); return { data: null, error: null };
     }
     if (st.op === "upsert") {
       const ex = rows().find((r) => r.device_id === st.payload.device_id);
@@ -84,6 +84,8 @@ Module._load = function (req, ...a) {
 process.env.SUPABASE_URL = "https://local.supabase.co";
 process.env.SUPABASE_SECRET_KEY = "local";
 const leaderboard = require(path.join(ROOT, "api/leaderboard.js"));
+const click = require(path.join(ROOT, "api/click.js"));
+const API = { "/api/leaderboard": leaderboard, "/api/click": click };
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/manifest+json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
@@ -99,7 +101,8 @@ try {
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   for (const h of SEC_HEADERS) res.setHeader(h.key, h.value);
-  if (url.pathname === "/api/leaderboard") {
+  if (API[url.pathname]) {
+    const fn = API[url.pathname];
     let raw = "";
     req.on("data", (c) => { raw += c; });
     req.on("end", () => {
@@ -112,7 +115,7 @@ http.createServer((req, res) => {
         json(o) { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(o)); },
         end: () => res.end(),
       };
-      leaderboard(r, w).catch((e) => { res.statusCode = 500; res.end(String(e)); });
+      fn(r, w).catch((e) => { res.statusCode = 500; res.end(String(e)); });
     });
     return;
   }
