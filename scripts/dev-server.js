@@ -8,12 +8,12 @@ const http = require("http"), fs = require("fs"), path = require("path"), Module
 const ROOT = path.join(__dirname, "..");
 const PORT = Number(process.env.PORT) || 4173;
 
-const db = { players: [], scores: [], link_clicks: [], runs: [], board_snapshots: [] }; let seq = 1;
+const db = { players: [], scores: [], link_clicks: [], runs: [], board_snapshots: [], player_saves: [] }; let seq = 1;
 const low = (s) => String(s).toLowerCase();
 function table(name) {
   const st = { op: "select", count: false, head: false, cmp: [], filters: [], orders: [], lim: null, payload: null, ret: false, ors: null };
   const rows = () => db[name];
-  const match = (r) => st.filters.every(([k, v]) => (k === "name_key" ? low(r.name) : r[k]) === v) &&
+  const match = (r) => st.filters.every(([k, v]) => (k === "name_key" ? low(r.name_key != null ? r.name_key : r.name) : r[k]) === v) &&
     (!st.ors || st.ors(r)) &&
     st.cmp.every(([k, op, v]) => (op === "gt" ? r[k] > v : op === "lte" ? r[k] <= v : r[k] < v));
   const exec = () => {
@@ -93,7 +93,8 @@ process.env.SUPABASE_URL = "https://local.supabase.co";
 process.env.SUPABASE_SECRET_KEY = "local";
 const leaderboard = require(path.join(ROOT, "api/leaderboard.js"));
 const click = require(path.join(ROOT, "api/click.js"));
-const API = { "/api/leaderboard": leaderboard, "/api/click": click, "/api/run": require(path.join(ROOT, "api/run.js")) };
+const API = { "/api/leaderboard": leaderboard, "/api/click": click, "/api/run": require(path.join(ROOT, "api/run.js")),
+  "/api/save": require(path.join(ROOT, "api/save.js")) };
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/manifest+json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",

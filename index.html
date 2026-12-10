@@ -10519,6 +10519,7 @@ on</button>
     const myDid = getDeviceId();
     if (me.deviceId && me.deviceId !== myDid) return false;
     confirmedPseudo = remote;
+    try { cloudOnIdentity(remote, me.hasPin); } catch (_) {}
     if (me.hasPin === false && (playerPseudo || loadPseudo()) === remote) {
       showPseudoMsg("Protège ton pseudo : ajoute un code à 4 chiffres (touche ton pseudo).", "info");
     }
@@ -11173,13 +11174,21 @@ on</button>
       owned: { shoes: false, jetpack: false, teeFront: false, teeBack: false, beanie: false },
       skin: "default",
       hat: false,
+      acct: "", // compte (pseudo) auquel cette progression est rattachée côté serveur
+      rev: 0,   // dernière révision serveur connue
     };
   }
 
   function loadMeta() {
     try {
-      const o = JSON.parse(localStorage.getItem(META_KEY) || "null");
-      if (!o) return defaultMeta();
+      return metaFromRaw(JSON.parse(localStorage.getItem(META_KEY) || "null"));
+    } catch (_) { return defaultMeta(); }
+  }
+
+  /** Normalise une sauvegarde brute (localStorage ou serveur). */
+  function metaFromRaw(o) {
+    try {
+      if (!o || typeof o !== "object") return defaultMeta();
       const hadLegacyTee = o.skin === "tee" || !!o.owned?.tee;
       const skin = normalizeSkin(o.skin);
       const ownedJet = !!o.owned?.jetpack;
@@ -11207,6 +11216,8 @@ on</button>
         skin: skin === "teeFront" && !(!!o.owned?.teeFront || hadLegacyTee)
           ? "default"
           : (skin === "teeBack" && !o.owned?.teeBack ? "default" : skin),
+        acct: typeof o.acct === "string" ? o.acct.slice(0, 40) : "",
+        rev: Math.max(0, o.rev | 0),
       };
     } catch (_) { return defaultMeta(); }
   }
@@ -11499,11 +11510,136 @@ on</button>
     ctx.restore();
   }
 
-  function saveMeta(m) {
+  function saveMetaLocal(m) {
     try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (_) {}
+  }
+  function saveMeta(m) {
+    saveMetaLocal(m);
+    try { cloudPushSoon(); } catch (_) {}
   }
 
   let meta = loadMeta();
+
+  /* —— Sauvegarde serveur (POST /api/save) : camemberts, charges et achats suivent le pseudo + code.
+        Le téléphone reste la référence ; le serveur ne sert qu'à retrouver sa progression
+        après une réinstallation ou sur un autre appareil. Jamais bloquant. —— */
+  const SAVE_API = "/api/save";
+  let cloudAcct = "";   // compte confirmé par le serveur pour CET appareil (pseudo avec code)
+  let cloudBusy = false;
+  let cloudDirty = false;
+  let cloudTimer = 0;
+  let cloudOff = false; // table pas encore créée côté serveur
+
+  function cloudSnapshot() {
+    return {
+      gamesPlayed: meta.gamesPlayed | 0,
+      bank: Math.max(0, meta.bank | 0),
+      jetUses: Math.max(0, meta.jetUses | 0),
+      shoeUses: Math.max(0, meta.shoeUses | 0),
+      owned: Object.assign({}, meta.owned),
+      skin: meta.skin,
+      hat: !!meta.hat,
+    };
+  }
+
+  function cloudFetch(payload) {
+    const get = !payload;
+    const url = get ? SAVE_API + "?deviceId=" + encodeURIComponent(getDeviceId()) : SAVE_API;
+    const opt = get
+      ? { cache: "no-store" }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), keepalive: true };
+    return fetch(url, opt).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  }
+
+  /** Remplace la progression locale par celle du compte. */
+  function applyMetaFrom(raw, rev, acct) {
+    const m = metaFromRaw(raw);
+    m.acct = acct;
+    m.rev = Math.max(0, rev | 0);
+    Object.assign(meta, m);
+    saveMetaLocal(meta);
+    try {
+      if (meta.owned.teeFront) heroSheetFor("teeFront");
+      if (meta.owned.teeBack) heroSheetFor("teeBack");
+    } catch (_) {}
+    try { refreshShopUI(); } catch (_) {}
+    try { refreshLoadoutUI(); } catch (_) {}
+    try { refreshShopButtons(); } catch (_) {}
+  }
+
+  /** Progression locale jamais rattachée à un compte + sauvegarde du compte : on additionne. */
+  function mergeUnlinkedMeta(server) {
+    const sv = metaFromRaw(server);
+    const owned = {};
+    for (const k of Object.keys(sv.owned)) owned[k] = !!sv.owned[k] || !!meta.owned[k];
+    return {
+      gamesPlayed: sv.gamesPlayed + (meta.gamesPlayed | 0),
+      bank: sv.bank + Math.max(0, meta.bank | 0),
+      jetUses: Math.min(99, sv.jetUses + Math.max(0, meta.jetUses | 0)),
+      shoeUses: Math.min(99, sv.shoeUses + Math.max(0, meta.shoeUses | 0)),
+      owned,
+      skin: sv.skin !== "default" ? sv.skin : meta.skin,
+      hat: sv.hat || !!meta.hat,
+    };
+  }
+
+  /** Le serveur confirme que cet appareil possède ce pseudo : on rattache / restaure la progression. */
+  function cloudOnIdentity(name, hasPin) {
+    if (cloudOff || hasPin === false) return; // sans code, le compte n'est pas récupérable
+    const key = String(name || "").toLowerCase();
+    if (!key || cloudAcct === key || cloudBusy) return;
+    if (state === "play") return; // jamais en pleine course : au prochain passage
+    cloudBusy = true;
+    const linked = meta.acct === key;
+    (linked ? Promise.resolve({ ok: true, linked: true }) : cloudFetch(null)).then((d) => {
+      if (!d) return;
+      if (d.noTable) { cloudOff = true; return; }
+      if (d.ok !== true) return;
+      if (!d.linked) {
+        if (d.save) applyMetaFrom(meta.acct ? d.save : mergeUnlinkedMeta(d.save), d.rev, key);
+        else { meta.acct = key; meta.rev = 0; saveMetaLocal(meta); }
+      }
+      cloudAcct = key;
+      cloudDirty = true;
+    }).then(() => {
+      cloudBusy = false;
+      if (cloudDirty) cloudPushSoon(150);
+    });
+  }
+
+  function cloudPushSoon(ms) {
+    if (cloudOff || !cloudAcct) return;
+    cloudDirty = true;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(cloudPush, ms == null ? 1500 : ms);
+  }
+
+  function cloudPush() {
+    clearTimeout(cloudTimer);
+    if (cloudOff || !cloudAcct || meta.acct !== cloudAcct) return;
+    if (cloudBusy) { cloudTimer = setTimeout(cloudPush, 800); return; }
+    cloudBusy = true;
+    cloudDirty = false;
+    const sent = JSON.stringify(cloudSnapshot());
+    let again = 0;
+    cloudFetch({ deviceId: getDeviceId(), data: JSON.parse(sent), baseRev: meta.rev | 0 }).then((d) => {
+      if (!d) { cloudDirty = true; return; } // hors ligne : renvoyé à la prochaine sauvegarde
+      if (d.noTable) { cloudOff = true; return; }
+      if (d.noAccount || d.noPin) { cloudAcct = ""; return; } // le compte est passé sur un autre appareil
+      if (d.throttled) { cloudDirty = true; again = 2500; return; }
+      if (d.ok !== true) { cloudDirty = true; return; }
+      if (d.conflict && d.save) { applyMetaFrom(d.save, d.rev, cloudAcct); return; } // le serveur fait foi
+      meta.rev = d.rev | 0;
+      saveMetaLocal(meta);
+      if (JSON.stringify(cloudSnapshot()) !== sent) again = 1500;
+    }).then(() => {
+      cloudBusy = false;
+      if (again) cloudPushSoon(again);
+    });
+  }
+  // Fermeture / mise en arrière-plan : on envoie tout de suite ce qui attend
+  window.addEventListener("pagehide", () => { if (cloudDirty) cloudPush(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && cloudDirty) cloudPush(); });
   const loadout = { shoes: true, jetpack: true };
   // Précharge les planches du skin / bonnet possédés (pas de torse nu au 1er frame)
   if (meta.owned.teeFront) heroSheetFor("teeFront");

@@ -80,3 +80,15 @@ create table if not exists public.board_snapshots (
 );
 create index if not exists board_snapshots_season_at_idx on public.board_snapshots (season, at);
 alter table public.board_snapshots enable row level security;
+
+-- Sauvegarde de progression (camemberts, charges, achats) liée au pseudo + code.
+-- Nouvelle table : ne touche ni à players ni à scores. Écriture seule via l'API /api/save.
+-- owner_key = empreinte du code du compte (un pseudo repris par quelqu'un d'autre n'hérite de rien).
+create table if not exists public.player_saves (
+  name_key text primary key check (char_length(name_key) between 1 and 40),
+  owner_key text not null,
+  rev int not null default 1,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.player_saves enable row level security;
