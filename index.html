@@ -10233,6 +10233,23 @@ on</button>
   document.addEventListener("click", trackListenifyClick, true);
   document.addEventListener("auxclick", trackListenifyClick, true);
 
+  /* —— Journal des parties (POST /api/run) : 1 ligne par fin de partie, jamais bloquant —— */
+  function reportRun(reason, dist, cams, isNewRecord, deathN) {
+    try {
+      if (isAdmin()) return;
+      const payload = JSON.stringify({
+        deviceId: getDeviceId(), reason, meters: dist | 0, cams: cams | 0, timeMs: runTimeMs | 0,
+        newRecord: !!isNewRecord, jet: !!runJetHadUse, shoe: !!runShoeHadUse, deathN: deathN | 0,
+        platform: document.documentElement.classList.contains("platform-desktop") ? "desktop" : "mobile",
+      });
+      const blob = new Blob([payload], { type: "text/plain;charset=UTF-8" });
+      if (!(navigator.sendBeacon && navigator.sendBeacon("/api/run", blob))) {
+        fetch("/api/run", { method: "POST", body: payload, keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=UTF-8" } }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
   function cleanBoardEntry(e) {
     if (!e || typeof e !== "object") return null;
     const name = String(e.name || "").trim().slice(0, 20).replace(/[<>&"']/g, "");
@@ -11039,7 +11056,7 @@ on</button>
     let img = heroTeeImgs[skin];
     if (!img) {
       img = heroTeeImgs[skin] = new Image();
-      img.src = skin === "teeFront" ? "assets/hero-sprites-tee-front.webp" : "assets/hero-sprites-tee-back.webp";
+      img.src = skin === "teeFront" ? "assets/hero-sprites-tee-front.webp?v=2" : "assets/hero-sprites-tee-back.webp?v=2";
     }
     return sprReady(img) ? img : heroSprImg;
   }
@@ -14084,19 +14101,17 @@ on</button>
         player.moving = false;
         player.vx *= Math.exp(-10 * dt);
         if (Math.abs(player.vx) < 8) player.vx = 0;
-        if (!player.onGround) {
-          player.vy += GRAVITY * dt;
-          if (player.vy > 620) player.vy = 620;
-        } else {
-          player.vy = 0;
-        }
+        // Gravité toujours appliquée (comme en jeu) : sinon resolvePlatforms ne voit plus
+        // le contact au sol une frame sur deux → alternance debout / saut = tremblement
+        player.vy += GRAVITY * dt;
+        if (player.vy > 620) player.vy = 620;
         player._px = player.x;
         player._py = player.y;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
         resolvePlatforms();
         // Filet : jamais sous le niveau du sol pendant la scène
-        if (player.y > GROUND_Y - player.h) {
+        if (player.y >= GROUND_Y - player.h) {
           player.y = GROUND_Y - player.h;
           player.vy = 0;
           player.onGround = true;
@@ -15960,6 +15975,7 @@ on</button>
       prevRank,
       isNewRecord,
     });
+    reportRun(reason, dist, camCount, isNewRecord, deathN);
 
     if (win) {
       flashScreen("rgba(255,229,102,0.95)");

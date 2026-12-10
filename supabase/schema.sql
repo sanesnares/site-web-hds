@@ -47,3 +47,24 @@ create table if not exists public.link_clicks (
 );
 create index if not exists link_clicks_at_idx on public.link_clicks (at);
 alter table public.link_clicks enable row level security;
+
+-- Journal des parties (une ligne par fin de partie, écriture seule via l'API /api/run).
+-- Nouvelle table : ne touche ni à players ni à scores. Pas d'IP stockée.
+create table if not exists public.runs (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  device_id text check (device_id is null or char_length(device_id) between 8 and 64),
+  season int not null,
+  reason text not null check (char_length(reason) <= 16),
+  win boolean not null default false,
+  meters int not null check (meters between 0 and 5000),
+  cams int not null check (cams between 0 and 999),
+  time_ms int not null check (time_ms between 0 and 32400000),
+  new_record boolean not null default false,
+  jet boolean not null default false,
+  shoe boolean not null default false,
+  platform text check (platform is null or platform in ('mobile','desktop')),
+  death_n int
+);
+create index if not exists runs_at_idx on public.runs (at);
+alter table public.runs enable row level security;
