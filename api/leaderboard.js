@@ -2,7 +2,7 @@
  * Classement partagé 92 Rush — Supabase.
  * Pseudo protégé par un code à 4 chiffres (haché, jamais renvoyé) : sert à récupérer son compte
  * sur un autre navigateur / téléphone.
- * GET  → ?deviceId=… → { scores, me (avec rank), total, season }
+ * GET  → ?deviceId=… → { scores (avec move = places gagnées/perdues en 30 min), me (avec rank), total, season }
  * POST → { scores, name?, deviceId? } → claim pseudo + upsert best score
  *
  * Un téléphone = un deviceId (localStorage). Jamais d’IP → pseudo.
@@ -197,7 +197,89 @@ async function fetchTopScores(sb, { fresh } = {}) {
   return scores;
 }
 
-const PLAYER_COLS_PIN = "device_id, name, pin_hash, pin_fails, pin_lock_until";
+/* —— Flèches de rang sur 30 min ——
+ * Table board_snapshots (nouvelle, ne touche ni à players ni à scores) : une « photo » du top
+ * { id de score → rang } à chaque fois que l’ordre change. Rang il y a 30 min = dernière photo
+ * prise avant ce moment. move > 0 = places gagnées, < 0 = places perdues.
+ * Si la table n’existe pas encore (SQL pas lancé), on renvoie le classement sans flèches. */
+const MOVE_WINDOW_MS = 30 * 60 * 1000;
+const SNAP_TTL_MS = 10 * 1000;
+let snapTable = true;
+let snapCache = null; // { fetchedAt, latest: {at, ranks}, base: {at, ranks} }
+
+function isMissingTable(err) {
+  return !!err && (String(err.code) === "42P01" || String(err.code) === "PGRST205" ||
+    /board_snapshots/i.test(err.message || "") && /exist|find|schema cache/i.test(err.message || ""));
+}
+
+function ranksOf(scores) {
+  const r = {};
+  scores.forEach((s, i) => { r[String(s.id)] = i + 1; });
+  return r;
+}
+
+// jsonb ne garde pas l’ordre des clés : on compare clé par clé
+function sameRanks(a, b) {
+  if (!a || !b) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => Number(a[k]) === Number(b[k]));
+}
+
+async function loadSnaps(sb, now) {
+  const cols = "at, ranks";
+  const cutoff = new Date(now - MOVE_WINDOW_MS).toISOString();
+  const [latest, base] = await Promise.all([
+    sb.from("board_snapshots").select(cols).eq("season", SEASON).order("at", { ascending: false }).limit(1),
+    sb.from("board_snapshots").select(cols).eq("season", SEASON).lte("at", cutoff).order("at", { ascending: false }).limit(1),
+  ]);
+  if (latest.error) throw latest.error;
+  if (base.error) throw base.error;
+  let baseRow = (base.data && base.data[0]) || null;
+  if (!baseRow) {
+    // Pas encore 30 min d’historique : on part de la plus vieille photo
+    const oldest = await sb.from("board_snapshots").select(cols).eq("season", SEASON).order("at", { ascending: true }).limit(1);
+    if (oldest.error) throw oldest.error;
+    baseRow = (oldest.data && oldest.data[0]) || null;
+  }
+  return { latest: (latest.data && latest.data[0]) || null, base: baseRow };
+}
+
+/** Ajoute `move` aux scores du top (sans modifier le cache) et photographie le top s’il a changé. */
+async function withMoves(sb, scores) {
+  if (!snapTable || !Array.isArray(scores) || !scores.length) return scores;
+  try {
+    const now = Date.now();
+    if (!snapCache || now - snapCache.fetchedAt > SNAP_TTL_MS) {
+      snapCache = { fetchedAt: now, ...(await loadSnaps(sb, now)) };
+    }
+    const cur = ranksOf(scores);
+    if (!snapCache.latest || !sameRanks(cur, snapCache.latest.ranks)) {
+      const { error } = await sb.from("board_snapshots").insert({ season: SEASON, ranks: cur });
+      if (error) throw error;
+      const row = { at: new Date().toISOString(), ranks: cur };
+      snapCache.latest = row;
+      if (!snapCache.base) snapCache.base = row;
+      // Les photos plus vieilles que la référence ne servent plus jamais (cette table uniquement)
+      if (snapCache.base.at) {
+        await sb.from("board_snapshots").delete().eq("season", SEASON).lt("at", snapCache.base.at);
+      }
+    }
+    const base = snapCache.base && snapCache.base.ranks;
+    if (!base) return scores;
+    return scores.map((s, i) => {
+      const prev = Number(base[String(s.id)]) || MAX + 1; // absent il y a 30 min = nouvel entrant
+      const move = prev - (i + 1);
+      return move ? { ...s, move } : s;
+    });
+  } catch (err) {
+    if (isMissingTable(err)) snapTable = false;
+    else console.error("[leaderboard] snapshots", err && err.message ? err.message : err);
+    return scores;
+  }
+}
+
+const PLAYER_COLS_PIN ="device_id, name, pin_hash, pin_fails, pin_lock_until";
 async function selectPlayer(sb, col, val) {
   if (pinColumns) {
     const { data, error } = await sb.from("players").select(PLAYER_COLS_PIN).eq(col, val).maybeSingle();
@@ -534,7 +616,7 @@ module.exports = async function handler(req, res) {
         resolveMe(sb, deviceId),
         countScores(sb).catch(() => null),
       ]);
-      res.status(200).json({ scores, me, total, season: SEASON });
+      res.status(200).json({ scores: await withMoves(sb, scores), me, total, season: SEASON });
       return;
     }
 
@@ -552,7 +634,7 @@ module.exports = async function handler(req, res) {
 
       if (isThrottled(req, deviceId)) {
         // Aucune écriture : on renvoie juste le top (souvent depuis le cache)
-        const scores = await fetchTopScores(sb);
+        const scores = await withMoves(sb, await fetchTopScores(sb));
         res.status(200).json({ scores, me: null, season: SEASON, throttled: true });
         return;
       }
@@ -588,7 +670,7 @@ module.exports = async function handler(req, res) {
         resolveMe(sb, deviceId),
         countScores(sb, { fresh: true }).catch(() => null),
       ]);
-      res.status(200).json({ scores, me, total, nameTaken, ...claimInfo, season: SEASON });
+      res.status(200).json({ scores: await withMoves(sb, scores), me, total, nameTaken, ...claimInfo, season: SEASON });
       return;
     }
 

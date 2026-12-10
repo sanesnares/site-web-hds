@@ -68,3 +68,15 @@ create table if not exists public.runs (
 );
 create index if not exists runs_at_idx on public.runs (at);
 alter table public.runs enable row level security;
+
+-- Flèches du classement (montées / descentes sur 30 min).
+-- Nouvelle table : ne touche ni à players ni à scores. Une « photo » du top (id de score → rang)
+-- à chaque changement d'ordre ; l'API efface elle-même les photos devenues inutiles.
+create table if not exists public.board_snapshots (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  season int not null,
+  ranks jsonb not null
+);
+create index if not exists board_snapshots_season_at_idx on public.board_snapshots (season, at);
+alter table public.board_snapshots enable row level security;

@@ -5933,6 +5933,54 @@
     }
     .u2 .b2 .board-list .nm.is-you, #board-modal .board-list .nm.is-you { color: var(--accent); }
     .u2 .b2 .board-list .rise, #board-modal .board-list .rise { color: #6ee7a8; font-weight: 800; }
+    /* Flèches de rang (30 min) : verte = places gagnées, rouge = places perdues */
+    .board-list .rise { font-size: 10px; }
+    .board-list .rise.down,
+    .u2 .b2 .board-list .rise.down,
+    #board-modal .board-list .rise.down {
+      color: #ff5d6c;
+      text-shadow: 0 0 8px rgba(255, 93, 108, 0.5);
+      animation: none;
+    }
+    /* 1er du classement : léger halo jaune + petites particules autour de la case */
+    .board-list li.board-top1,
+    .u2 .b2 .board-list li.board-top1,
+    #board-modal .board-list li.board-top1 {
+      position: relative;
+      margin: 4px 4px 5px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, rgba(255, 216, 74, 0.15), rgba(255, 216, 74, 0.05) 70%, rgba(255, 216, 74, 0.1));
+      box-shadow: inset 0 0 0 1px rgba(255, 216, 74, 0.42), inset 0 0 12px rgba(255, 216, 74, 0.12), 0 0 10px rgba(255, 216, 74, 0.28);
+      animation: top1-glow 2.8s ease-in-out infinite;
+    }
+    .board-list li.board-top1 > span { position: relative; z-index: 1; }
+    .board-list li.board-top1 .rk { color: #ffd84a; }
+    @keyframes top1-glow {
+      0%, 100% { box-shadow: inset 0 0 0 1px rgba(255, 216, 74, 0.38), inset 0 0 10px rgba(255, 216, 74, 0.1), 0 0 7px rgba(255, 216, 74, 0.22); }
+      50% { box-shadow: inset 0 0 0 1px rgba(255, 226, 120, 0.6), inset 0 0 14px rgba(255, 216, 74, 0.18), 0 0 13px rgba(255, 216, 74, 0.36); }
+    }
+    .board-list .t1p {
+      position: absolute;
+      z-index: 0;
+      border-radius: 50%;
+      margin: -1px 0 0 -1px;
+      background: #fff6c8;
+      box-shadow: 0 0 5px 1px rgba(255, 216, 74, 0.95);
+      pointer-events: none;
+      opacity: 0;
+      animation-name: top1-spark;
+      animation-timing-function: ease-out;
+      animation-iteration-count: infinite;
+    }
+    @keyframes top1-spark {
+      0% { opacity: 0; transform: translate(0, 3px) scale(0.4); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(2px, -10px) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .board-list li.board-top1 { animation: none !important; }
+      .board-list .t1p { display: none; }
+    }
     .u2 .b2 .board-list .meta,
     #board-modal .board-list .meta {
       font-size: 12px;
@@ -10267,6 +10315,8 @@ on</button>
       season: BOARD_SEASON,
     };
     if (roseAt && Date.now() - roseAt < 90 * 1000) out.roseAt = roseAt;
+    const move = Math.max(-99, Math.min(99, Math.trunc(Number(e.move) || 0)));
+    if (move) out.move = move; // places gagnées (+) / perdues (−) sur 30 min, calculé par le serveur
     return out;
   }
 
@@ -10418,8 +10468,21 @@ on</button>
     } else {
       noteBoardRankChanges(boardCache);
     }
-    try { localStorage.setItem(BOARD_KEY, JSON.stringify(boardCache)); } catch (_) {}
+    try { localStorage.setItem(BOARD_KEY, JSON.stringify(boardCache.map(({ move, ...e }) => e))); } catch (_) {}
     return boardCache;
+  }
+
+  const TOP1_SPARKS = [ // [left %, top %, durée s, taille px]
+    [6, 0, 2.6, 2], [18, 100, 3.1, 3], [31, 0, 2.3, 2], [44, 100, 2.9, 2], [57, 0, 3.4, 3],
+    [70, 100, 2.5, 2], [83, 0, 3.0, 2], [100, 72, 2.7, 3], [100, 22, 3.3, 2], [0, 64, 2.8, 2],
+    [0, 18, 3.2, 2], [92, 100, 2.4, 2],
+  ];
+  function top1Sparks() {
+    const now = performance.now() / 1000;
+    return TOP1_SPARKS.map(([x, y, d, sz], k) =>
+      "<i class=\"t1p\" aria-hidden=\"true\" style=\"left:" + x + "%;top:" + y + "%;width:" + sz + "px;height:" + sz +
+      "px;animation-duration:" + d + "s;animation-delay:" + (-((now + k * 0.37) % d)).toFixed(2) + "s\"></i>"
+    ).join("");
   }
 
   function renderBoardList(node, highlightName) {
@@ -10438,12 +10501,20 @@ on</button>
       const rising = isBoardRising(e.name);
       const climbed = boardClimbFlash.has(key);
       const flag = e.win ? "★" : (e.meters | 0) + "m";
+      const mv = e.move | 0;
+      const up = mv > 0 || rising;
+      const down = !up && mv < 0;
+      const arrowTitle = mv > 0 ? "+" + mv + " place" + (mv > 1 ? "s" : "") + " en 30 min"
+        : mv < 0 ? "−" + (-mv) + " place" + (mv < -1 ? "s" : "") + " en 30 min" : "En hausse";
+      const cls = [climbed ? "board-climbed" : "", i === 0 ? "board-top1" : ""].filter(Boolean).join(" ");
       return (
-        "<li class=\"" + (climbed ? "board-climbed" : "") + "\" data-name=\"" + key.replace(/"/g, "") + "\">" +
+        "<li class=\"" + cls + "\" data-name=\"" + key.replace(/"/g, "") + "\">" +
+          (i === 0 ? top1Sparks() : "") +
           "<span class=\"rk\">" + (i + 1) + "</span>" +
           "<span class=\"nm" + (me ? " is-you" : "") + "\">" + e.name + (me ? " · toi" : "") + "</span>" +
-          "<span class=\"rise" + (rising ? " on" : "") + "\" aria-hidden=\"" + (rising ? "false" : "true") + "\">" +
-            (rising ? "↑" : "") +
+          "<span class=\"rise" + (up ? " on up" : down ? " on down" : "") + "\"" +
+            (up || down ? " role=\"img\" aria-label=\"" + arrowTitle + "\" title=\"" + arrowTitle + "\"" : " aria-hidden=\"true\"") + ">" +
+            (up ? "▲" : down ? "▼" : "") +
           "</span>" +
           "<span class=\"meta\">" + formatRunTime(e.timeMs) + " · " + flag + "</span>" +
         "</li>"

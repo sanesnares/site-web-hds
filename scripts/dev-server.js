@@ -8,20 +8,21 @@ const http = require("http"), fs = require("fs"), path = require("path"), Module
 const ROOT = path.join(__dirname, "..");
 const PORT = Number(process.env.PORT) || 4173;
 
-const db = { players: [], scores: [], link_clicks: [], runs: [] }; let seq = 1;
+const db = { players: [], scores: [], link_clicks: [], runs: [], board_snapshots: [] }; let seq = 1;
 const low = (s) => String(s).toLowerCase();
 function table(name) {
   const st = { op: "select", count: false, head: false, cmp: [], filters: [], orders: [], lim: null, payload: null, ret: false, ors: null };
   const rows = () => db[name];
   const match = (r) => st.filters.every(([k, v]) => (k === "name_key" ? low(r.name) : r[k]) === v) &&
     (!st.ors || st.ors(r)) &&
-    st.cmp.every(([k, op, v]) => (op === "gt" ? r[k] > v : r[k] < v));
+    st.cmp.every(([k, op, v]) => (op === "gt" ? r[k] > v : op === "lte" ? r[k] <= v : r[k] < v));
   const exec = () => {
     if (st.op === "select") {
       let out = rows().filter(match).map((r) => ({ ...r }));
       for (const [k, asc] of st.orders.slice().reverse()) out.sort((a, b) => (a[k] - b[k]) * (asc ? 1 : -1));
       // stable multi-key
-      out.sort((a, b) => { for (const [k, asc] of st.orders) { const d = (a[k] - b[k]) * (asc ? 1 : -1); if (d) return d; } return 0; });
+      const cmpv = (x, y) => (typeof x === "string" || typeof y === "string" ? (x < y ? -1 : x > y ? 1 : 0) : x - y);
+      out.sort((a, b) => { for (const [k, asc] of st.orders) { const d = cmpv(a[k], b[k]) * (asc ? 1 : -1); if (d) return d; } return 0; });
       if (st.lim != null) out = out.slice(0, st.lim);
       if (st.count) return { data: st.head ? null : out, count: out.length, error: null };
       return { data: out, error: null };
@@ -38,7 +39,7 @@ function table(name) {
     if (st.op === "delete") { db[name] = rows().filter((r) => !match(r)); return { data: null, error: null }; }
     if (st.op === "insert") {
       if (name === "scores" && rows().some((o) => low(o.name) === low(st.payload.name) && o.season === st.payload.season)) return { data: null, error: { code: "23505", message: "duplicate" } };
-      rows().push({ id: seq++, at: new Date().toISOString(), ...st.payload }); return { data: null, error: null };
+      rows().push({ id: seq++, at: new Date().toISOString(), ...JSON.parse(JSON.stringify(st.payload)) }); return { data: null, error: null };
     }
     if (st.op === "upsert") {
       const ex = rows().find((r) => r.device_id === st.payload.device_id);
@@ -51,6 +52,7 @@ function table(name) {
     select(c, o) { if (st.op !== "select") st.ret = true; if (o && o.count) { st.count = true; st.head = !!o.head; } return b; },
     gt(k, v) { st.cmp.push([k, "gt", v]); return b; },
     lt(k, v) { st.cmp.push([k, "lt", v]); return b; },
+    lte(k, v) { st.cmp.push([k, "lte", v]); return b; },
     eq(k, v) { st.filters.push([k, v]); return b; },
     or(s) { const id = s.split("neq.")[1]; st.ors = (r) => r.device_id == null || r.device_id !== id; return b; },
     order(k, o) { st.orders.push([k, !o || o.ascending !== false]); return b; },
@@ -76,6 +78,12 @@ for (let i = 0; i < 14; i++) {
   db.players.push({ device_id: did, name: nm });
 }
 db.players.push({ device_id: "seed-ysemo-0001", name: "Ysemo" }, { device_id: "seed-jul-00001", name: "Jul" });
+// SEED_MOVES=1 : fausse photo du classement d’il y a 40 min (ordre différent) pour voir les flèches
+if (process.env.SEED_MOVES) {
+  const old = [3, 4, 7, 8, 5, 9, 6, 10, 11, 12, 13, 14, 15]; // ids de score saison 5 ; Test14 (16) absent = nouvel entrant
+  const ranks = {}; old.forEach((id, i) => { ranks[String(id)] = i + 1; });
+  db.board_snapshots.push({ id: seq++, season: 5, at: new Date(Date.now() - 40 * 60 * 1000).toISOString(), ranks });
+}
 
 const orig = Module._load;
 Module._load = function (req, ...a) {
