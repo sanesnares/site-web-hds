@@ -1286,6 +1286,22 @@
       animation: ui-rise 0.5s var(--ease-out) 0.2s backwards;
     }
     #sound-tip.hidden { display: none !important; }
+    /* Portrait : le bord gauche s'arrête après les 2 boutons son (coin bas-gauche) */
+    @media (orientation: portrait) {
+      #sound-tip {
+        left: calc(max(12px, env(safe-area-inset-left)) + 94px);
+        right: max(12px, env(safe-area-inset-right));
+        width: auto;
+        max-width: 360px;
+        translate: none;
+        padding: 9px 10px 10px 12px;
+      }
+      /* Bandeau plus étroit → on retire l'icône pour garder un texte court en hauteur */
+      html #sound-tip .sound-tip-ico { display: none; }
+    }
+    @media (orientation: portrait) and (max-height: 700px) {
+      html.platform-phone #sound-tip .sound-tip-ios, #sound-tip .sound-tip-ios { display: none; }
+    }
     #sound-tip .sound-tip-ico {
       flex: 0 0 40px;
       width: 40px;
@@ -4875,10 +4891,11 @@
     .pseudo-msg.show { display: block; }
     .pseudo-msg.ok { color: #5dffa8 !important; }
     .pseudo-msg.info { color: #ffe08a !important; }
-    #start-screen .home .pin-input {
-      flex: 0 0 84px; width: 84px; padding: 0 10px; text-align: center; letter-spacing: 0.3em;
+    /* Code : juste la place de 4 chiffres, le reste de la ligne va au pseudo */
+    html #start-screen .home .player-id-row .pin-input {
+      flex: 0 0 78px; width: 78px; padding: 0 8px; text-align: center; letter-spacing: 0.3em;
     }
-    #start-screen .home .pin-input::placeholder { letter-spacing: 0.02em; }
+    html #start-screen .home .player-id-row .pin-input::placeholder { letter-spacing: 0.02em; }
     .pseudo-hint {
       display: none; margin: 6px 0 0; font-family: var(--font-ui); font-size: 12px; line-height: 1.35;
       color: rgba(200, 210, 224, 0.72); text-align: left;
@@ -5008,7 +5025,7 @@
 
     #start-screen .home {
       --home-w: 380px;
-      --home-gap: 20px;
+      --home-gap: clamp(18px, 3.8vh, 40px);
       position: absolute;
       inset: 0;
       z-index: 2;
@@ -5030,6 +5047,10 @@
       scrollbar-width: none;
       text-align: center;
       transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    /* Assez de hauteur : même marge en haut qu'en bas → bloc vraiment centré */
+    @media (min-height: 620px) and (orientation: portrait), (min-height: 640px) and (min-width: 700px) {
+      #start-screen .home { padding-top: calc(max(16px, var(--sab)) + 4px); }
     }
     #start-screen .home::-webkit-scrollbar { display: none; }
     #start-screen .home > * {
@@ -5080,6 +5101,77 @@
       color: var(--white);
       text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5), 0 0 28px rgba(61, 196, 255, 0.25);
     }
+    /* Logo chromé (remplace le texte « 92 Rush ») */
+    /* —— Lockup : logo chromé + signature « Certifié » sous l'arche —— */
+    #start-screen .home-brand { --logo-w: clamp(250px, 80vw, 340px); }
+    #start-screen .home-title .home-logo-wrap {
+      position: relative;
+      display: block;
+      width: var(--logo-w);
+      margin: 0 auto;
+      animation: logo-slam 0.75s cubic-bezier(0.16, 0.9, 0.24, 1) both;
+    }
+    /* Halo : la lumière de la ville derrière le chrome */
+    #start-screen .home-title .home-logo-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -34% -14% -22%;
+      z-index: -1;
+      background:
+        radial-gradient(closest-side, rgba(61, 196, 255, 0.30), rgba(61, 196, 255, 0.08) 55%, transparent 72%),
+        radial-gradient(closest-side, rgba(255, 229, 102, 0.10), transparent 60%);
+      filter: blur(6px);
+      pointer-events: none;
+      animation: logo-halo 5.2s ease-in-out infinite;
+    }
+    #start-screen .home-title .home-logo {
+      display: block;
+      width: 100%;
+      height: auto;
+      -webkit-user-drag: none;
+      user-select: none;
+      filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.55)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+    }
+    /* Reflet qui balaie le chrome, découpé à la forme exacte du logo */
+    #start-screen .home-title .home-logo-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      -webkit-mask: url("assets/logo-92rush.webp?v=1") center / 100% 100% no-repeat;
+      mask: url("assets/logo-92rush.webp?v=1") center / 100% 100% no-repeat;
+      background: linear-gradient(108deg, transparent 42%, rgba(255, 255, 255, 0.0) 44%, rgba(255, 255, 255, 0.95) 50%, rgba(160, 225, 255, 0.5) 54%, transparent 58%) no-repeat;
+      background-size: 260% 100%;
+      background-position: 130% 0;
+      mix-blend-mode: screen;
+      animation: logo-sheen 5.2s cubic-bezier(0.4, 0, 0.2, 1) 0.9s infinite;
+    }
+    @keyframes logo-slam {
+      0% { opacity: 0; transform: scale(1.22); filter: blur(10px) brightness(2.2); }
+      55% { opacity: 1; filter: blur(0) brightness(1.5); }
+      100% { opacity: 1; transform: scale(1); filter: blur(0) brightness(1); }
+    }
+    @keyframes logo-halo {
+      0%, 100% { opacity: 0.7; transform: scale(0.97); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    @keyframes logo-sheen {
+      0% { background-position: 130% 0; }
+      28%, 100% { background-position: -40% 0; }
+    }
+    /* « Certifié Hauts de Seine » : signé en biais sous l'arche, comme un autographe */
+    html #start-screen .home .home-brand .chds-badge.chds-under {
+      width: calc(var(--logo-w) * 0.44);
+      margin: calc(var(--logo-w) * -0.135) auto 0;
+      position: relative;
+      z-index: 1;
+      rotate: -3deg;
+      translate: calc(var(--logo-w) * -0.05) 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #start-screen .home-title .home-logo-wrap,
+      #start-screen .home-title .home-logo-wrap::before { animation: none; }
+      #start-screen .home-title .home-logo-sheen { display: none; }
+    }
     #start-screen .home-title span {
       color: var(--accent);
       text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 229, 102, 0.4);
@@ -5093,8 +5185,29 @@
       white-space: nowrap;
       text-transform: uppercase;
       color: var(--neon-b);
+      /* Plaque d'itinéraire */
+      margin-top: clamp(10px, 2.2vh, 22px);
+      padding: 7px 14px 6px;
+      border: 1px solid rgba(61, 196, 255, 0.28);
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(14, 30, 52, 0.72), rgba(6, 14, 26, 0.72));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.35);
     }
     #start-screen .home-route span { color: var(--accent); }
+    /* Étiquette du haut encadrée par deux filets */
+    #start-screen .home .brand-tag {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #start-screen .home .brand-tag::before,
+    #start-screen .home .brand-tag::after {
+      content: "";
+      width: 26px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(61, 196, 255, 0.55));
+    }
+    #start-screen .home .brand-tag::after { transform: scaleX(-1); }
 
     /* —— Bloc principal : pseudo + JOUER + record —— */
     #start-screen .home-main {
@@ -5435,6 +5548,7 @@
       #start-screen .home { --home-gap: 14px; }
       #start-screen .home .chds-badge { width: min(160px, 44vw); }
       #start-screen .home-title { font-size: clamp(46px, 13vw, 60px); }
+      #start-screen .home-brand { --logo-w: clamp(220px, 66vw, 280px); }
       #start-screen .home .home-play { height: 64px; font-size: 23px; }
       #start-screen .home .home-nav__btn { height: 58px; }
     }
@@ -5462,6 +5576,8 @@
       #start-screen .home .brand-tag, #start-screen .home-keys { display: none; }
       #start-screen .home .chds-badge { width: min(150px, 22vw); }
       #start-screen .home-title { font-size: 48px; }
+      #start-screen .home-brand { --logo-w: min(230px, 32vw); }
+      #start-screen .home-route { margin-top: 4px; padding: 5px 10px 4px; }
       #start-screen .home .home-play { height: 56px; font-size: 21px; }
       #start-screen .home .home-nav__btn { height: 50px; flex-direction: row; gap: 6px; font-size: 9px; letter-spacing: 0.06em; }
       #start-screen .home .home-nav__btn svg { width: 18px; height: 18px; }
@@ -6425,12 +6541,12 @@ on</button>
       <div class="home" id="home">
         <header class="home-brand">
           <p class="brand-tag">92 · Île-de-France</p>
-          <div class="chds-badge" aria-label="Certifié Hauts de Seine">
+          <h1 class="home-title"><span class="home-logo-wrap"><img class="home-logo" src="assets/logo-92rush.webp?v=1" alt="92 Rush" width="1000" height="324" draggable="false" /><span class="home-logo-sheen" aria-hidden="true"></span></span></h1>
+          <div class="chds-badge chds-under" aria-label="Certifié Hauts de Seine">
             <img src="assets/chds.webp" alt="Certifié Hauts de Seine" draggable="false" width="800" height="402" />
             <span class="chds-shine" aria-hidden="true"></span>
             <span class="chds-shine-2" aria-hidden="true"></span>
           </div>
-          <h1 class="home-title"><span>92</span> Rush</h1>
           <p class="home-route">La Défense <span aria-hidden="true">→</span> Berges de Seine · 920 m</p>
         </header>
 
@@ -6442,7 +6558,7 @@ on</button>
             </button>
             <div class="player-id-row">
               <label class="sr-only" for="pseudo-input">Pseudo</label>
-              <input id="pseudo-input" class="pseudo-input" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="next" placeholder="Choisis ton pseudo" spellcheck="false" inputmode="text" />
+              <input id="pseudo-input" class="pseudo-input" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="next" placeholder="Ton pseudo" spellcheck="false" inputmode="text" />
               <label class="sr-only" for="pin-input">Code à 4 chiffres</label>
               <input id="pin-input" class="pseudo-input pin-input" type="password" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="Code" />
               <button class="pseudo-ok" id="btn-pseudo-save" type="button">OK</button>
@@ -11106,6 +11222,8 @@ on</button>
 
   const teeLogoImg = new Image();
   teeLogoImg.src = "assets/chds.webp";
+  const rushLogoImg = new Image(); // logo chromé « 92 RUSH » (accueil + carte de partage)
+  rushLogoImg.src = "assets/logo-92rush.webp?v=1";
   const teeBackImg = new Image();
   teeBackImg.src = "assets/skin1_back.webp";
   const camembertImg = new Image();
@@ -20055,6 +20173,7 @@ on</button>
     // Les polices du jeu doivent être prêtes avant de dessiner
     try {
       await Promise.all([
+        rushLogoImg.decode ? rushLogoImg.decode().catch(() => {}) : null,
         document.fonts.load("400 100px 'Bebas Neue'"),
         document.fonts.load("800 30px Orbitron"),
         document.fonts.load("700 30px Sora"),
@@ -20109,24 +20228,37 @@ on</button>
 
     // Marque
     let y = 80;
+    const rushLogoOk = rushLogoImg.complete && rushLogoImg.naturalWidth > 0;
     if (teeLogoImg.complete && teeLogoImg.naturalWidth > 0) {
-      const lw = 360, lh = lw * teeLogoImg.naturalHeight / teeLogoImg.naturalWidth;
+      const lw = rushLogoOk ? 300 : 360, lh = lw * teeLogoImg.naturalHeight / teeLogoImg.naturalWidth;
       g.drawImage(teeLogoImg, cx - lw / 2, y, lw, lh);
       y += lh + 6;
     } else {
       y += 120;
     }
-    g.font = "400 130px " + F_DISPLAY;
-    spaced("", 6);
-    const t92 = "92 ", tRush = "RUSH";
-    const w92 = g.measureText(t92).width, wRush = g.measureText(tRush).width;
-    g.textAlign = "left";
-    g.fillStyle = YELLOW;
-    g.fillText(t92, cx - (w92 + wRush) / 2, y + 108);
-    g.fillStyle = WHITE;
-    g.fillText(tRush, cx - (w92 + wRush) / 2 + w92, y + 108);
-    g.textAlign = "center";
-    y += 130;
+    if (rushLogoOk) {
+      // Logo chromé
+      // 300 (badge) + 480 (logo) : même hauteur totale que l’ancien titre texte → la carte ne bouge pas
+      const lw = 480, lh = lw * rushLogoImg.naturalHeight / rushLogoImg.naturalWidth;
+      g.save();
+      g.shadowColor = "rgba(61,196,255,0.28)";
+      g.shadowBlur = 36;
+      g.drawImage(rushLogoImg, cx - lw / 2, y + 4, lw, lh);
+      g.restore();
+      y += lh + 4;
+    } else {
+      g.font = "400 130px " + F_DISPLAY;
+      spaced("", 6);
+      const t92 = "92 ", tRush = "RUSH";
+      const w92 = g.measureText(t92).width, wRush = g.measureText(tRush).width;
+      g.textAlign = "left";
+      g.fillStyle = YELLOW;
+      g.fillText(t92, cx - (w92 + wRush) / 2, y + 108);
+      g.fillStyle = WHITE;
+      g.fillText(tRush, cx - (w92 + wRush) / 2 + w92, y + 108);
+      g.textAlign = "center";
+      y += 130;
+    }
 
     // Étiquette résultat
     g.font = "800 26px " + F_ARCADE;
