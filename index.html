@@ -6512,11 +6512,12 @@ on</button>
           <button class="u2-cta" id="btn-resume" type="button">Reprendre</button>
           <nav class="u2-tiles" aria-label="Pause">
             <a class="u2-tile" href="https://ysemo.listenify.app/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Listenify</span></a>
+            <button class="u2-tile" id="btn-pause-shop" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Boutique</span></button>
             <button class="u2-tile" id="btn-pause-home" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1v-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Accueil</span></button>
           </nav>
         </div>
         <div id="pause-confirm" class="pause2-confirm hidden">
-          <p class="u2-sub pause-confirm-msg">Ta distance ne sera pas enregistrée.</p>
+          <p class="u2-sub pause-confirm-msg" id="pause-confirm-msg">Ta distance ne sera pas enregistrée.</p>
           <div class="u2-row">
             <button class="u2-btn u2-btn--danger" id="btn-pause-yes" type="button">Quitter</button>
             <button class="u2-btn" id="btn-pause-no" type="button">Rester</button>
@@ -11940,8 +11941,8 @@ on</button>
     }
   })();
 
-  function openShop() {
-    if ((meta.gamesPlayed | 0) < 1) return;
+  function openShop(force) {
+    if (force !== true && (meta.gamesPlayed | 0) < 1) return;
     if (el.start) el.start.classList.add("hidden");
     if (el.end) {
       el.end.classList.add("hidden");
@@ -14101,17 +14102,10 @@ on</button>
         });
         addShockwave(boss.x + boss.w * 0.5 + boss.h * 0.4, GROUND_Y - 8, "#ffffff");
       }
-      // Saut de joie du joueur quand le mur tombe : un bond, puis un petit rebond
-      cine.hops = cine.hops || 0;
-      if (player.onGround && ((cine.hops === 0 && boss._topple >= 1) || (cine.hops === 1 && cine.t >= 1.1))) {
-        player.vy = cine.hops === 0 ? -380 : -270;
-        player.onGround = false;
-        cine.hops += 1;
-      }
       if (cine.t > 0.9) boss._fade = Math.max(0, 1 - (cine.t - 0.9) / 0.5);
       companion.moving = false;
       companion.facing = cine.t > 0.5 && cine.t < 1.2 ? -1 : 1;
-      if ((cine.t >= 1.6 && player.onGround) || cine.t >= 2.2) finishBossCinematic();
+      if (cine.t >= 1.45) finishBossCinematic();
       return;
     }
   }
@@ -16150,9 +16144,16 @@ on</button>
     if (confirm) confirm.classList.add("hidden");
     if (sub) sub.textContent = "";
     if (hint) hint.textContent = "P ou Échap pour reprendre";
+    pauseQuitTarget = "home";
+    const yes = document.getElementById("btn-pause-yes");
+    if (yes) yes.textContent = "Quitter";
   }
 
-  function showPauseHomeConfirm() {
+  let pauseQuitTarget = "home"; // "home" | "shop" : où mène « Quitter »
+  function showPauseHomeConfirm(target) {
+    pauseQuitTarget = target === "shop" ? "shop" : "home";
+    const yes = document.getElementById("btn-pause-yes");
+    if (yes) yes.textContent = pauseQuitTarget === "shop" ? "Aller à la boutique" : "Quitter";
     const main = document.getElementById("pause-main");
     const confirm = document.getElementById("pause-confirm");
     const sub = document.getElementById("pause-sub");
@@ -20773,14 +20774,23 @@ on</button>
   if (btnPauseHome) {
     btnPauseHome.addEventListener("click", (e) => {
       e.stopPropagation();
-      showPauseHomeConfirm();
+      showPauseHomeConfirm("home");
+    });
+  }
+  const btnPauseShop = document.getElementById("btn-pause-shop");
+  if (btnPauseShop) {
+    btnPauseShop.addEventListener("click", (e) => {
+      e.stopPropagation();
+      showPauseHomeConfirm("shop");
     });
   }
   const btnPauseYes = document.getElementById("btn-pause-yes");
   if (btnPauseYes) {
     btnPauseYes.addEventListener("click", (e) => {
       e.stopPropagation();
+      const toShop = pauseQuitTarget === "shop";
       returnToMenuFromPause();
+      if (toShop) openShop(true);
     });
   }
   const btnPauseNo = document.getElementById("btn-pause-no");
